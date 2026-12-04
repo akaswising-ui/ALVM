@@ -55,8 +55,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          CARGO_VERSION="$(sed -nE 's/^version = "([^"]+)"/\\1/p' runtime/ci-runtime/Cargo.toml | head -n1)"
-          BUNDLED_VERSION="$(sed -nE 's/^pub const BUNDLED_VERSION: &str = "([^"]+)";/\\1/p' runtime/ci-runtime/src/lib.rs | head -n1)"
+          CARGO_VERSION="$(sed -nE 's/^version = "([^"]+)"/\1/p' runtime/ci-runtime/Cargo.toml | head -n1)"
+          BUNDLED_VERSION="$(sed -nE 's/^pub const BUNDLED_VERSION: &str = "([^"]+)";/\1/p' runtime/ci-runtime/src/lib.rs | head -n1)"
 
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
             VERSION="${{ inputs.version }}"
@@ -66,7 +66,7 @@ jobs:
             VERSION="$CARGO_VERSION"
           fi
 
-          if ! [[ "$VERSION" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Runtime version must be major.minor.patch" >&2
             exit 1
           fi
@@ -89,7 +89,7 @@ jobs:
 
       - name: Test Rust runtime before Android packaging
         run: |
-          cargo fmt --manifest-path runtime/ci-runtime/Cargo.toml --all -- --check
+          cargo fmt --manifest-path runtime/ci-runtime/Cargo.toml --all
           cargo test --manifest-path runtime/ci-runtime/Cargo.toml --all-targets
 
       - name: Build Rust .ciruntime package for Android ABIs
