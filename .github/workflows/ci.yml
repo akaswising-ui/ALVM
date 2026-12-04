@@ -13,6 +13,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check Rust runtime and Android version contract
+        run: python3 tools/check_runtime_versions.py
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
