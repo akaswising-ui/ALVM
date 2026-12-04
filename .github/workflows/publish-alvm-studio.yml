@@ -1,0 +1,72 @@
+name: Publish ALVM Studio APK
+
+on:
+  workflow_run:
+    workflows: ["ALVM Android APK"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    name: Publish verified ALVM Studio APK
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the exact source revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Download the verified Studio APK
+        uses: actions/download-artifact@v4
+        with:
+          name: ALVM-Studio-Latest-APK
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: dist
+
+      - name: Validate APK artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="dist/app-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK" >/dev/null
+          unzip -Z1 "$APK" | grep -qx 'AndroidManifest.xml'
+          unzip -Z1 "$APK" | grep -Eq '^classes[0-9]*\\.dex$'
+          unzip -Z1 "$APK" | grep -q '^lib/arm64-v8a/libalvm\\.so$'
+          unzip -Z1 "$APK" | grep -q '^lib/armeabi-v7a/libalvm\\.so$'
+          echo "Verified APK size: $(stat -c '%s' "$APK") bytes"
+
+      - name: Publish or update the versioned GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION_NAME="$(sed -nE "s/^[[:space:]]*versionName ['\\\"]([^'\\\"]+)['\\\"].*/\\1/p" app/build.gradle | head -n1)"
+          VERSION_CODE="$(sed -nE "s/^[[:space:]]*versionCode ([0-9]+).*/\\1/p" app/build.gradle | head -n1)"
+          if [[ -z "$VERSION_NAME" || -z "$VERSION_CODE" ]]; then
+            echo "Could not determine the ALVM Studio version from app/build.gradle" >&2
+            exit 1
+          fi
+
+          TAG="alvm-studio-v${VERSION_NAME}"
+          APK="dist/app-debug.apk"
+          LABEL="ALVM-Studio-v${VERSION_NAME}.apk"
+          NOTES="ALVM Studio ${VERSION_NAME} (versionCode ${VERSION_CODE}). Debug-signed Android APK produced by the repository's successful Android build and verification workflow. Minimum Android API: 24. Includes arm64-v8a and armeabi-v7a native runtime libraries. This is a test/installable debug build, not a Play Store release-signed package."
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK#$LABEL" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --title "ALVM Studio ${VERSION_NAME}" --notes "$NOTES" --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$APK#$LABEL" \
+              --title "ALVM Studio ${VERSION_NAME}" \
+              --notes "$NOTES" \
+              --target "${{ github.event.workflow_run.head_sha }}" \
+              --repo "$GITHUB_REPOSITORY"
+          fi
