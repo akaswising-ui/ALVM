@@ -21,7 +21,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 pub const RUNTIME_API_VERSION: u32 = 1;
 pub const ROOM_FORMAT_VERSION: u32 = 10;
-pub const BUNDLED_VERSION: &str = "2.1.0";
+pub const BUNDLED_VERSION: &str = "2.1.1";
 
 const TYPE_INT: u32 = 0;
 const TYPE_STRING: u32 = 1;
@@ -1871,7 +1871,12 @@ pub extern "C" fn ci_runtime_host_run(
     let result = std::panic::catch_unwind(|| host_run_json(
         &ffi_text(room_path), &ffi_text(runtime_root), &ffi_text(abi),
         &ffi_text(entry_name), &ffi_text(event_value),
-    )).unwrap_or_else(|_| "{\"ok\":false,\"output\":\"\",\"error\":\"Rust CI Runtime panic\",\"runtimeVersion\":\"1.0.0\"}".into());
+    )).unwrap_or_else(|_| json_string(json!({
+        "ok": false,
+        "output": "",
+        "error": "Rust CI Runtime panic",
+        "runtimeVersion": build_version(),
+    })));
     into_ffi_string(result)
 }
 
@@ -2446,5 +2451,20 @@ mod tests {
     fn supports_version_comparison() {
         assert_eq!(compare_versions("1.10.0", "1.9.9"), std::cmp::Ordering::Greater);
         assert_eq!(compare_versions("2.0.0", "2.0.0"), std::cmp::Ordering::Equal);
+        assert_eq!(compare_versions("2.1.1", "2.1.0"), std::cmp::Ordering::Greater);
+    }
+
+    #[test]
+    fn runtime_identity_matches_the_android_update_contract() {
+        assert_eq!(RUNTIME_API_VERSION, 1);
+        assert_eq!(ROOM_FORMAT_VERSION, 10);
+        assert_eq!(BUNDLED_VERSION, "2.1.1");
+        assert_eq!(ci_runtime_plugin_api_version(), RUNTIME_API_VERSION);
+
+        let plugin_version = unsafe {
+            CStr::from_ptr(ci_runtime_plugin_version()).to_str().unwrap()
+        };
+        assert_eq!(plugin_version, build_version());
+        assert_eq!(plugin_version, BUNDLED_VERSION);
     }
 }
