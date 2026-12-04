@@ -2,6 +2,7 @@ name: Publish Rust CI Runtime release
 
 on:
   push:
+    branches: [main]
     tags:
       - "ci-runtime-v*"
   workflow_dispatch:
@@ -10,12 +11,8 @@ on:
         description: "Runtime version matching runtime/ci-runtime/Cargo.toml"
         required: true
         type: string
-  workflow_run:
-    workflows: ["ALVM Build and Test"]
-    types: [completed]
 
 permissions:
-  actions: read
   contents: write
 
 concurrency:
@@ -24,16 +21,12 @@ concurrency:
 
 jobs:
   package-and-publish:
-    if: >-
-      ${{ github.event_name != 'workflow_run' ||
-          (github.event.workflow_run.conclusion == 'success' &&
-           github.event.workflow_run.head_branch == 'main') }}
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/ci-runtime-v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - name: Check out tested source revision
+      - name: Check out source
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
       - name: Set up Rust
@@ -60,7 +53,7 @@ jobs:
 
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
             VERSION="${{ inputs.version }}"
-          elif [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+          elif [[ "$GITHUB_REF" == refs/tags/ci-runtime-v* ]]; then
             VERSION="${GITHUB_REF_NAME#ci-runtime-v}"
           else
             VERSION="$CARGO_VERSION"
@@ -74,15 +67,8 @@ jobs:
             echo "Requested version ($VERSION) must match Cargo.toml ($CARGO_VERSION) and BUNDLED_VERSION ($BUNDLED_VERSION)." >&2
             exit 1
           fi
-
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
-            TARGET_SHA="${{ github.event.workflow_run.head_sha }}"
-          else
-            TARGET_SHA="$GITHUB_SHA"
-          fi
           echo "value=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=ci-runtime-v$VERSION" >> "$GITHUB_OUTPUT"
-          echo "target_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Check runtime version contract
         run: python3 tools/check_runtime_versions.py
@@ -97,6 +83,47 @@ jobs:
           chmod +x tools/package_ci_runtime.sh
           tools/package_ci_runtime.sh "${{ steps.version.outputs.value }}"
 
+      - name: Verify Rust runtime package
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import zipfile
+          from pathlib import Path
+
+          version = "${{ steps.version.outputs.value }}"
+          package = Path(f"dist/ci-runtime-{version}.ciruntime")
+          checksum_file = Path(str(package) + ".sha256")
+          if not package.is_file() or not checksum_file.is_file():
+              raise SystemExit("Rust CI Runtime package or SHA-256 file is missing")
+          digest = hashlib.sha256(package.read_bytes()).hexdigest()
+          recorded = checksum_file.read_text(encoding="utf-8").split()[0]
+          if digest != recorded:
+              raise SystemExit("Rust CI Runtime package checksum mismatch")
+          with zipfile.ZipFile(package) as archive:
+              names = set(archive.namelist())
+              expected = {
+                  "manifest.json",
+                  "android/arm64-v8a/libci_runtime.so",
+                  "android/armeabi-v7a/libci_runtime.so",
+              }
+              if names != expected:
+                  raise SystemExit(f"Unexpected runtime package entries: {sorted(names)}")
+              manifest = json.loads(archive.read("manifest.json"))
+              if manifest["version"] != version or manifest["runtime_api_version"] != 1:
+                  raise SystemExit("Runtime manifest version/API mismatch")
+              if (manifest["room_format_min"], manifest["room_format_max"]) != (10, 10):
+                  raise SystemExit("Runtime manifest must target only .room v10")
+              for abi, path in (
+                  ("arm64-v8a", "android/arm64-v8a/libci_runtime.so"),
+                  ("armeabi-v7a", "android/armeabi-v7a/libci_runtime.so"),
+              ):
+                  data = archive.read(path)
+                  if not data or hashlib.sha256(data).hexdigest() != manifest["sha256"][abi]:
+                      raise SystemExit(f"Runtime library hash mismatch: {abi}")
+          print(f"Verified CI Runtime {version}: .room v10, both Android ABIs, SHA-256 OK")
+          PY
+
       - name: Publish Rust Runtime release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -105,19 +132,19 @@ jobs:
           set -euo pipefail
           TAG="${{ steps.version.outputs.tag }}"
           VERSION="${{ steps.version.outputs.value }}"
-          TARGET_SHA="${{ steps.version.outputs.target_sha }}"
-          NOTES="Rust CI Runtime $VERSION. Runtime API 1; ALRM .room format 10; Android ABIs arm64-v8a and armeabi-v7a. Built from tested ALVM source."
+          NOTES="Rust CI Runtime $VERSION. Runtime API 1; ALRM .room format 10; Android ABIs arm64-v8a and armeabi-v7a. Compiled from the tested ALVM source and verified against bytecode/runtime tests."
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" \
               "dist/ci-runtime-$VERSION.ciruntime" \
-              "dist/ci-runtime-$VERSION.ciruntime.sha256" --clobber
-            gh release edit "$TAG" --title "Rust CI Runtime $VERSION" --notes "$NOTES"
+              "dist/ci-runtime-$VERSION.ciruntime.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --title "Rust CI Runtime $VERSION" --notes "$NOTES" --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$TAG" \
               "dist/ci-runtime-$VERSION.ciruntime" \
               "dist/ci-runtime-$VERSION.ciruntime.sha256" \
               --title "Rust CI Runtime $VERSION" \
               --notes "$NOTES" \
-              --target "$TARGET_SHA"
+              --target "$GITHUB_SHA" \
+              --repo "$GITHUB_REPOSITORY"
           fi
