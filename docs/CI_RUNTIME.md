@@ -59,7 +59,7 @@ The script builds both Android shared libraries from `runtime/ci-runtime` and cr
 - `dist/ci-runtime-2.1.1.ciruntime`
 - `dist/ci-runtime-2.1.1.ciruntime.sha256`
 
-After the **ALVM Build and Test** workflow passes on `main`, GitHub Actions automatically builds and publishes the matching `ci-runtime-vX.Y.Z` release. A matching tag push or manual workflow dispatch is also supported; the requested version must equal both `runtime/ci-runtime/Cargo.toml` and `BUNDLED_VERSION`.
+On each push to `main`, the **Publish Rust CI Runtime release** workflow checks the version contract, runs the Rust unit tests, builds both Android ABI libraries, verifies the `.ciruntime` ZIP and SHA-256 manifest, then creates or updates the matching `ci-runtime-vX.Y.Z` release. A matching tag push or manual workflow dispatch is also supported; the requested version must equal both `runtime/ci-runtime/Cargo.toml` and `BUNDLED_VERSION`. The separate **ALVM Build and Test** workflow runs the C++ compiler/desktop VM regression suite and the compiler-to-Rust-runtime end-to-end tests.
 
 ## Installing and rolling back on Android
 
