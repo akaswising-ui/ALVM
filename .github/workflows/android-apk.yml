@@ -1,5 +1,8 @@
 name: ALVM Android APK
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [main, "feature/**"]
@@ -200,3 +203,33 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish ALVM Studio GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION_NAME="$(awk -F"'" '/versionName/ {print $2; exit}' app/build.gradle)"
+          VERSION_CODE="$(awk '/versionCode/ {print $2; exit}' app/build.gradle)"
+          RUNTIME_VERSION="$(sed -nE 's/^version = "([^"]+)"/\1/p' runtime/ci-runtime/Cargo.toml | head -n1)"
+          if [[ -z "$VERSION_NAME" || -z "$VERSION_CODE" || -z "$RUNTIME_VERSION" ]]; then
+            echo "Could not resolve Studio or Runtime version metadata" >&2
+            exit 1
+          fi
+          TAG="alvm-studio-v$VERSION_NAME"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          LABEL="ALVM-Studio-v$VERSION_NAME.apk"
+          NOTES="ALVM Studio $VERSION_NAME (versionCode $VERSION_CODE). Bundled Rust CI Runtime $RUNTIME_VERSION (API 1, .room v10). Debug-signed Android APK, verified with both arm64-v8a and armeabi-v7a native runtime libraries. Minimum Android API: 24. This is an installable test build, not a Play Store release-signed package."
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK#$LABEL" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --title "ALVM Studio $VERSION_NAME" --notes "$NOTES" --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$APK#$LABEL" \
+              --title "ALVM Studio $VERSION_NAME" \
+              --notes "$NOTES" \
+              --target "$GITHUB_SHA" \
+              --repo "$GITHUB_REPOSITORY"
+          fi
