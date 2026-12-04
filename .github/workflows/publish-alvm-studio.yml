@@ -55,10 +55,11 @@ jobs:
             exit 1
           fi
 
+          RUNTIME_VERSION="$(sed -nE 's/^version = "([^"]+)"/\\1/p' runtime/ci-runtime/Cargo.toml | head -n1)"
           TAG="alvm-studio-v${VERSION_NAME}"
           APK="dist/app-debug.apk"
           LABEL="ALVM-Studio-v${VERSION_NAME}.apk"
-          NOTES="ALVM Studio ${VERSION_NAME} (versionCode ${VERSION_CODE}). Debug-signed Android APK produced by the repository's successful Android build and verification workflow. Minimum Android API: 24. Includes arm64-v8a and armeabi-v7a native runtime libraries. This is a test/installable debug build, not a Play Store release-signed package."
+          NOTES="ALVM Studio ${VERSION_NAME} (versionCode ${VERSION_CODE}). Bundled Rust CI Runtime ${RUNTIME_VERSION} (API 1, .room v10). Debug-signed Android APK produced by the repository's successful Android build and verification workflow. Minimum Android API: 24. Includes arm64-v8a and armeabi-v7a native runtime libraries. This is a test/installable debug build, not a Play Store release-signed package."
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK#$LABEL" --clobber --repo "$GITHUB_REPOSITORY"
