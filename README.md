@@ -132,3 +132,10 @@ ALPK v1 has one entry module. External libraries, dependencies and multiple-modu
 ## Still incomplete
 
 Interfaces, abstract classes, virtual overriding/dynamic dispatch, generics, enums, additional primitive types, maps/sets/lists, exception handling, module imports, remaining standard libraries (collections, files, network, database and audio), multi-module package linking, external dependencies, advanced native input devices, full rigid-body physics and collision response, audio, full 3D rendering, and a complete graphics/asset lifecycle remain planned or partial. Direct on-device APK assembly and release signing are not included; ALVM exports a standalone Android Gradle project ZIP that must be built externally. The Library Store may list a module before its runtime implementation exists; a catalog card is not proof of executable support.
+
+## Studio APK delivery
+
+The `ALVM Android APK` workflow builds and verifies the ALVM Studio debug APK, including the bundled Rust CI Runtime libraries for `arm64-v8a` and `armeabi-v7a`. The `ALVM-Studio-Latest-APK` Actions artifact is retained for 14 days.
+
+To publish the APK as a permanent GitHub Release asset automatically, add a repository Actions secret named `ALVM_RELEASE_TOKEN` containing a fine-grained token with **Contents: Read and write** permission for this repository. Without that optional secret, the build and verified Actions artifact still succeed; only the Release upload is skipped.
+
