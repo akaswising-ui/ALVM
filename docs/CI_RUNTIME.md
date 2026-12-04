@@ -6,7 +6,7 @@ CI Runtime is the shared runtime identity used by ALVM Studio and Conshite. This
 
 ## ALVM execution pipeline
 
-1. The C++17 compiler parses AL source, performs semantic/type analysis, lowers it to bytecode and writes a binary `.room` v9 file.
+1. The C++17 compiler parses AL source, performs semantic/type analysis, lowers it to bytecode and writes a binary `.room` v10 file.
 2. The Rust CI Runtime reads the `.room` file, validates the header, metadata, references, control-flow jumps and operand-stack depths, then interprets the verified instruction stream.
 3. The Android Java host calls the Rust native runtime through JNI. Java renders native Android Views for AL UI instructions; it does not interpret AL bytecode or implement AL program logic.
 
@@ -14,7 +14,7 @@ The Android Run, Execute and UI-event paths use the Rust CI Runtime. The existin
 
 ## Runtime versions and compatibility
 
-- Bundled Rust runtime: **2.1.0**.
+- Bundled Rust runtime: **2.1.1**.
 - Runtime API: **1**.
 - Supported bytecode: **.room v10**.
 - Android ABIs: `arm64-v8a` and `armeabi-v7a`.
@@ -51,15 +51,15 @@ Install Rust, the Android NDK and the Android Rust targets, then run:
 
 ```bash
 rustup target add aarch64-linux-android armv7-linux-androideabi
-tools/package_ci_runtime.sh 2.1.0
+tools/package_ci_runtime.sh 2.1.1
 ```
 
 The script builds both Android shared libraries from `runtime/ci-runtime` and creates:
 
-- `dist/ci-runtime-2.1.0.ciruntime`
-- `dist/ci-runtime-2.1.0.ciruntime.sha256`
+- `dist/ci-runtime-2.1.1.ciruntime`
+- `dist/ci-runtime-2.1.1.ciruntime.sha256`
 
-A release is published by pushing a tag such as `ci-runtime-v2.1.0`, or by manually running the **Publish Rust CI Runtime release** workflow with a version number.
+A release is published by pushing a tag such as `ci-runtime-v2.1.1`, or by manually running the **Publish Rust CI Runtime release** workflow with a version number.
 
 ## Installing and rolling back on Android
 
