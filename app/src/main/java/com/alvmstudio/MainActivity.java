@@ -1087,7 +1087,7 @@ public class MainActivity extends Activity {
         JSONObject status = ciRuntime.status();
         String active = status.optString("active_version", "bundled");
         return "bundled".equals(active)
-                ? status.optString("bundled_version", "2.0.0") : active;
+                ? status.optString("bundled_version", "2.1.1") : active;
     }
 
     private String installedAppVersion() {
@@ -1113,7 +1113,7 @@ public class MainActivity extends Activity {
     private void showCiRuntimeManager() {
         JSONObject status = ciRuntime.status();
         String active = status.optString("active_version", "bundled");
-        if ("bundled".equals(active)) active = status.optString("bundled_version", "1.0.0");
+        if ("bundled".equals(active)) active = status.optString("bundled_version", "2.1.1");
         StringBuilder previous = new StringBuilder();
         JSONArray versions = status.optJSONArray("previous_versions");
         if (versions != null) {
@@ -1121,12 +1121,12 @@ public class MainActivity extends Activity {
                 if (i > 0) previous.append(", ");
                 String version = versions.optString(i);
                 previous.append("bundled".equals(version)
-                        ? status.optString("bundled_version", "1.0.0") : version);
+                        ? status.optString("bundled_version", "2.1.1") : version);
             }
         }
         String message = "App version: " + installedAppVersion()
                 + "\nCI Runtime: " + active
-                + "\n.room format: " + status.optInt("room_format", 9)
+                + "\n.room format: " + status.optInt("room_format", 10)
                 + "\nRuntime history: " + (previous.length() == 0 ? "none" : previous);
         String[] actions = {
                 "DOWNLOAD LATEST RUNTIME",
