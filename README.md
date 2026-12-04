@@ -4,7 +4,7 @@ AL is an independent programming language with its own grammar, lexer, parser, s
 
 The consolidated status, dependencies and acceptance criteria for all remaining subsystems are tracked in [docs/MASTER_IMPLEMENTATION_PLAN.md](docs/MASTER_IMPLEMENTATION_PLAN.md). This is the master feature list; its status table distinguishes implemented, partial and planned work.
 
-The next planned stable release after the current 0.9.6 development line is **1.0.0**. Its requested modules, current implementation status and acceptance gates are tracked in [docs/V1.0.0_RELEASE_SCOPE.md](docs/V1.0.0_RELEASE_SCOPE.md). The scope document does not mark planned work as implemented.
+The next planned stable release after the current 0.9.7 development line is **1.0.0**. Its requested modules, current implementation status and acceptance gates are tracked in [docs/V1.0.0_RELEASE_SCOPE.md](docs/V1.0.0_RELEASE_SCOPE.md). The scope document does not mark planned work as implemented.
 
 ## Language identity
 
@@ -104,7 +104,7 @@ The compiler rejects unsupported names, argument counts and types at compile tim
 ## Bytecode and runtime
 
 - Binary .room v10: magic ALRM, versioned structure, typed classes/functions, instruction stream and verifier.
-- Rust CI Runtime 2.1.0 supports .room v10 and the existing AL runtime operations.
+- Rust CI Runtime 2.1.1 supports .room v10 and the existing AL runtime operations.
 - Version 9 .room files are intentionally rejected by the v10 runtime. Recompile their .al sources.
 
 ## AL application packages
