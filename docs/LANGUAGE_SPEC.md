@@ -60,7 +60,7 @@ Stage 8 keeps the previous stages' supported scalar and array types, functions a
 
 The current C++17 pipeline is:
 
-`.al -> lexer -> parser -> AST -> semantic/type analysis -> IR -> bytecode -> .room v9 -> verifier -> ALVM`
+`.al -> lexer -> parser -> AST -> semantic/type analysis -> IR -> bytecode -> .room v10 -> verifier -> ALVM`
 
 Switch and loop control lower to existing jump instructions. Stage 14 separately adds the `NewArraySized` instruction to `.room` v8.
 
