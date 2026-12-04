@@ -48,6 +48,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check Rust runtime and Android version contract
+        run: python3 tools/check_runtime_versions.py
+
       - name: Test Android APK builder
         run: |
           python3 -m py_compile tools/build_android_apk.py tests/test_android_apk_builder.py
@@ -125,6 +128,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check Rust runtime and Android version contract
+        run: python3 tools/check_runtime_versions.py
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -181,7 +187,10 @@ jobs:
                       raise SystemExit(f"APK missing required entry: {item}")
               if not any(name.startswith("assets/") for name in names):
                   raise SystemExit("Bundled Studio assets are missing")
-          print(f"Verified ALVM Studio APK: {apk} ({apk.stat().st_size} bytes)")
+              for item in ("lib/arm64-v8a/libalvm.so", "lib/armeabi-v7a/libalvm.so"):
+                  if item not in names:
+                      raise SystemExit(f"APK missing native Rust CI Runtime library: {item}")
+          print(f"Verified ALVM Studio APK and both Rust CI Runtime ABIs: {apk} ({apk.stat().st_size} bytes)")
           PY
 
       - name: Upload ALVM Studio Latest APK
