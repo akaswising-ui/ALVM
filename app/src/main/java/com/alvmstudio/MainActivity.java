@@ -546,7 +546,7 @@ public class MainActivity extends Activity {
         buildFolder = null;
     }
 
-    private DocumentFile findOrCreateDirectory(DocumentFile parent, String name) {
+    private DocumentFile findOrCreateBuildDirectory(DocumentFile parent, String name) {
         if (parent == null) return null;
         DocumentFile directory = parent.findFile(name);
         if (directory == null) directory = parent.createDirectory(name);
@@ -980,8 +980,8 @@ public class MainActivity extends Activity {
             DocumentFile root = DocumentFile.fromTreeUri(this, treeUri);
             if (root == null || !root.canWrite()) throw new IllegalStateException("Cannot write to the selected shared-storage folder.");
 
-            DocumentFile buildFolder = findOrCreateDirectory(root, "ALVMBuild");
-            findOrCreateDirectory(buildFolder, "output");
+            DocumentFile buildFolder = findOrCreateBuildDirectory(root, "ALVMBuild");
+            findOrCreateBuildDirectory(buildFolder, "output");
             String baseName = safeBuildName(sourceName);
             String zipName = baseName + "-Android-Project.zip";
             String apkName = baseName + "-debug.apk";
