@@ -36,7 +36,7 @@ Return to ALVM Studio → Convert to APK → **Prepare Termux build tools**. Thi
 
 ## Build
 
-Choose **Build APK on this phone**. On the first use, select a folder under shared internal storage (for example, Downloads). ALVM Studio creates:
+Choose **Build APK on this phone**. On the first use, create and select a writable subfolder under shared internal storage, for example `Download/ALVMBuildStorage`. Android 11+ may prevent the system folder picker from granting the Download root itself. ALVM Studio creates:
 
 - `ALVMBuild/<project>-Android-Project.zip`
 - `ALVMBuild/output/<project>-debug.apk`
