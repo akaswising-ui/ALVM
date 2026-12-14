@@ -6,7 +6,7 @@ type AndroidWebsiteExportBridge = {
 };
 
 const safeFileName = (value: string) => {
-  const normalized = value.trim().replace(/[\\/:*?\"<>|]+/g, '-').replace(/\s+/g, '-').replace(/-+/g, '-');
+  const normalized = value.trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/-+/g, '-');
   return (normalized || 'website').slice(0, 72) + '.html';
 };
 
