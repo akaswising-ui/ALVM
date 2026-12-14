@@ -44,6 +44,11 @@ public final class PlayerActivity extends Activity {
     private Runnable frameTask;
     private boolean paused = true;
     private JSONArray currentElements = new JSONArray();
+    private SceneView sceneView;
+    private TextView headingView;
+    private final Map<String, TextView> textViews = new HashMap<>();
+    private final Map<String, Button> buttonViews = new HashMap<>();
+    private String renderedStructureSignature = "";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -157,25 +162,80 @@ public final class PlayerActivity extends Activity {
         }
 
         JSONObject ui = result.optJSONObject("ui");
-        if (ui != null) renderUi(ui);
+        if (ui != null) {
+            if (updateLoop) updateFrameUi(ui);
+            else renderUi(ui);
+        }
         if (updateLoop && ui != null) configureFrameLoop(ui);
+    }
+
+    private String structureSignature(JSONArray elements, boolean visible) {
+        StringBuilder signature = new StringBuilder(visible ? "visible" : "hidden");
+        for (int i = 0; i < elements.length(); i++) {
+            JSONObject item = elements.optJSONObject(i);
+            if (item == null) continue;
+            signature.append('|')
+                    .append(item.optString("kind", "")).append(':')
+                    .append(item.optString("id", "")).append(':')
+                    .append(item.optString("callback", ""));
+        }
+        return signature.toString();
+    }
+
+    private void updateFrameUi(JSONObject ui) {
+        JSONArray nextElements = ui.optJSONArray("elements");
+        if (nextElements == null) nextElements = new JSONArray();
+        boolean visible = ui.optBoolean("visible", false);
+        String nextSignature = structureSignature(nextElements, visible);
+        if (!nextSignature.equals(renderedStructureSignature)) {
+            renderUi(ui);
+            return;
+        }
+
+        currentElements = nextElements;
+        if (!visible) return;
+
+        if (headingView != null) {
+            headingView.setText(ui.optString("title", getString(R.string.app_name)));
+        }
+        if (sceneView != null) sceneView.setElements(nextElements);
+
+        for (int i = 0; i < nextElements.length(); i++) {
+            JSONObject item = nextElements.optJSONObject(i);
+            if (item == null) continue;
+            String kind = item.optString("kind", "");
+            String id = item.optString("id", "");
+            if ("text".equals(kind)) {
+                TextView label = textViews.get(id);
+                if (label != null) label.setText(item.optString("text", ""));
+            } else if ("button".equals(kind)) {
+                Button button = buttonViews.get(id);
+                if (button != null) button.setText(item.optString("text", ""));
+            }
+        }
     }
 
     private void renderUi(JSONObject ui) {
         content.removeAllViews();
+        textViews.clear();
+        buttonViews.clear();
+        sceneView = null;
+        headingView = null;
         currentElements = ui.optJSONArray("elements");
         if (currentElements == null) currentElements = new JSONArray();
 
-        if (!ui.optBoolean("visible", false)) {
+        boolean visible = ui.optBoolean("visible", false);
+        renderedStructureSignature = structureSignature(currentElements, visible);
+        if (!visible) {
             TextView message = makeText("This AL program did not open a window.");
             content.addView(message);
             return;
         }
 
-        TextView heading = makeText(ui.optString("title", getString(R.string.app_name)));
-        heading.setTextSize(21);
-        heading.setTypeface(null, android.graphics.Typeface.BOLD);
-        content.addView(heading);
+        headingView = makeText(ui.optString("title", getString(R.string.app_name)));
+        headingView.setTextSize(21);
+        headingView.setTypeface(null, android.graphics.Typeface.BOLD);
+        content.addView(headingView);
 
         boolean hasScene = false;
         for (int i = 0; i < currentElements.length(); i++) {
@@ -190,11 +250,11 @@ public final class PlayerActivity extends Activity {
             }
         }
         if (hasScene) {
-            SceneView scene = new SceneView(currentElements);
+            sceneView = new SceneView(currentElements);
             LinearLayout.LayoutParams sceneParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(480));
             sceneParams.bottomMargin = dp(10);
-            content.addView(scene, sceneParams);
+            content.addView(sceneView, sceneParams);
         }
 
         for (int i = 0; i < currentElements.length(); i++) {
@@ -206,6 +266,7 @@ public final class PlayerActivity extends Activity {
             if ("text".equals(kind)) {
                 TextView label = makeText(value);
                 label.setTag(id);
+                textViews.put(id, label);
                 content.addView(label);
             } else if ("button".equals(kind)) {
                 Button button = new Button(this);
@@ -219,6 +280,7 @@ public final class PlayerActivity extends Activity {
                         LinearLayout.LayoutParams.MATCH_PARENT, dp(54));
                 params.setMargins(0, dp(4), 0, dp(4));
                 content.addView(button, params);
+                buttonViews.put(id, button);
                 String callback = item.optString("callback", "");
                 button.setOnClickListener(view -> {
                     if (!callback.isEmpty()) runEvent(callback, id);
@@ -299,6 +361,13 @@ public final class PlayerActivity extends Activity {
             super(PlayerActivity.this);
             this.elements = elements;
             setBackgroundColor(Color.rgb(8, 12, 22));
+            setClickable(true);
+            setFocusable(true);
+        }
+
+        void setElements(JSONArray nextElements) {
+            elements = nextElements == null ? new JSONArray() : nextElements;
+            invalidate();
         }
 
         private boolean isSafeAssetPath(String assetPath) {
@@ -385,31 +454,53 @@ public final class PlayerActivity extends Activity {
             canvas.restore();
         }
 
+        private void allowParentIntercept() {
+            android.view.ViewParent parent = getParent();
+            if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
+        }
+
         @Override
         public boolean onTouchEvent(MotionEvent event) {
-            if (event.getAction() != MotionEvent.ACTION_UP) return true;
-            float scale = Math.min(getWidth() / 320f, getHeight() / 480f);
-            if (scale <= 0f) return true;
-            float offsetX = (getWidth() - 320f * scale) / 2f;
-            float offsetY = (getHeight() - 480f * scale) / 2f;
-            int x = Math.round((event.getX() - offsetX) / scale);
-            int y = Math.round((event.getY() - offsetY) / scale);
-            for (int index = elements.length() - 1; index >= 0; index--) {
-                JSONObject item = elements.optJSONObject(index);
-                if (item == null || !"touchArea".equals(item.optString("kind", ""))) continue;
-                int left = item.optInt("x", 0);
-                int top = item.optInt("y", 0);
-                if (x >= left && x < left + item.optInt("w", 0)
-                        && y >= top && y < top + item.optInt("h", 0)) {
-                    String callback = item.optString("callback", "");
-                    String id = item.optString("id", "");
-                    if (!callback.isEmpty() && !id.isEmpty()) {
-                        runEvent(callback, "@touch|" + id + "|" + x + "|" + y);
-                    }
-                    return true;
-                }
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                android.view.ViewParent parent = getParent();
+                if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
+                return true;
             }
-            return true;
+            if (action == MotionEvent.ACTION_CANCEL) {
+                allowParentIntercept();
+                return true;
+            }
+            if (action != MotionEvent.ACTION_UP) return true;
+
+            try {
+                float scale = Math.min(getWidth() / 320f, getHeight() / 480f);
+                if (scale <= 0f) return true;
+                float offsetX = (getWidth() - 320f * scale) / 2f;
+                float offsetY = (getHeight() - 480f * scale) / 2f;
+                int x = Math.round((event.getX() - offsetX) / scale);
+                int y = Math.round((event.getY() - offsetY) / scale);
+                if (x < 0 || x >= 320 || y < 0 || y >= 480) return true;
+
+                for (int index = elements.length() - 1; index >= 0; index--) {
+                    JSONObject item = elements.optJSONObject(index);
+                    if (item == null || !"touchArea".equals(item.optString("kind", ""))) continue;
+                    int left = item.optInt("x", 0);
+                    int top = item.optInt("y", 0);
+                    if (x >= left && x < left + item.optInt("w", 0)
+                            && y >= top && y < top + item.optInt("h", 0)) {
+                        String callback = item.optString("callback", "");
+                        String id = item.optString("id", "");
+                        if (!callback.isEmpty() && !id.isEmpty()) {
+                            runEvent(callback, "@touch|" + id + "|" + x + "|" + y);
+                        }
+                        return true;
+                    }
+                }
+                return true;
+            } finally {
+                allowParentIntercept();
+            }
         }
     }
 }
