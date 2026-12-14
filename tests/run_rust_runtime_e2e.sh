@@ -55,8 +55,8 @@ printf "Rust native module result: %s\n" "$NATIVE_RESULT" >&2
 printf '%s\n' "$NATIVE_RESULT" | grep -q '"ok":true'
 printf '%s\n' "$NATIVE_RESULT" | grep -Fq '"output":"ALVM 1.0.0\n42\n10\n-1\n0\ntrue\nALVM\n2\n12\nALALAL\ntrue\n4\ntrue\n9\n3\n0\ntrue\ntrue\nhello-alvm\n10\ntrue\ntrue\ntrue\nhello-db\ntrue\ntrue\nfalse\nlinux\n5\ntrue\nfalse\nfalse"'
 printf '%s\n' "$NATIVE_RESULT" | grep -q '"title":"AL Native Game"'
-printf '%s\n' "$NATIVE_RESULT" | grep -q '"kind":"rect","id":"box"'
-printf '%s\n' "$NATIVE_RESULT" | grep -q '"kind":"touchArea","id":"touch"'
+printf '%s\n' "$NATIVE_RESULT" | grep -q '"id":"box","kind":"rect"'
+printf '%s\n' "$NATIVE_RESULT" | grep -q '"id":"touch","kind":"touchArea"'
 
 "$ALVM_BIN" link "$ROOT/examples/modules/LinkedMain.al" "$ROOT/examples/modules/LinkedMath.al" -o "$WORK/linked.room"
 LINKED_RESULT="$("$RUST_RUNNER" run "$WORK/linked.room")"
