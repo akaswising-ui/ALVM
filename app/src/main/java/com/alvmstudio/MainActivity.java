@@ -801,7 +801,8 @@ public class MainActivity extends Activity {
                 + "termux-reload-settings\n\n"
                 + "3. Open Android Settings > Apps > ALVM Studio > Permissions > Additional permissions, "
                 + "then allow 'Run commands in Termux environment'.\n"
-                + "4. Return to ALVM Studio and choose PREPARE TERMUX BUILD TOOLS.\n\n"
+                + "4. Return to ALVM Studio and choose PREPARE TERMUX BUILD TOOLS.\n"
+                + "5. If Android kills a long build, set Termux battery usage to Unrestricted / Don't optimise in Android Settings.\n\n"
                 + "Security: allow-external-apps lets approved apps run commands inside Termux. Grant ALVM Studio "
                 + "the Termux permission only when you trust this installation.";
         new AlertDialog.Builder(this)
