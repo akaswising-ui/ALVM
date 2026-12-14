@@ -1008,7 +1008,7 @@ public class MainActivity extends Activity {
             command.setAction(TERMUX_RUN_COMMAND);
             command.putExtra("com.termux.RUN_COMMAND_PATH", "$PREFIX/bin/bash");
             command.putExtra("com.termux.RUN_COMMAND_ARGUMENTS",
-                    new String[]{"-s", "--", zipPath, outputPath, apkName});
+                    new String[]{"-s", zipPath, outputPath, apkName});
             command.putExtra("com.termux.RUN_COMMAND_WORKDIR", "$HOME");
             command.putExtra("com.termux.RUN_COMMAND_BACKGROUND", true);
             command.putExtra("com.termux.RUN_COMMAND_STDIN", script);
