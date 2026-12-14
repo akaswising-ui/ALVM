@@ -795,7 +795,7 @@ public class MainActivity extends Activity {
                 + "2. Open Termux and run:\n"
                 + "termux-setup-storage\n"
                 + "mkdir -p ~/.termux\n"
-                + "echo 'allow-external-apps=true' >> ~/.termux/termux.properties\n"
+                + "if grep -q '^allow-external-apps=' ~/.termux/termux.properties; then sed -i 's/^allow-external-apps=.*/allow-external-apps=true/' ~/.termux/termux.properties; else echo 'allow-external-apps=true' >> ~/.termux/termux.properties; fi\n"
                 + "termux-reload-settings\n\n"
                 + "3. Open Android Settings > Apps > ALVM Studio > Permissions > Additional permissions, "
                 + "then allow 'Run commands in Termux environment'.\n"
