@@ -48,10 +48,10 @@ if [ ! -x "$SDK_MANAGER" ]; then
 fi
 
 echo "Accepting Android SDK licenses..."
-yes | "$SDK_MANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+yes | "$PREFIX/bin/bash" "$SDK_MANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
 
 echo "Installing Android SDK Platform 35 and Build Tools 35.0.0..."
-yes | "$SDK_MANAGER" --sdk_root="$ANDROID_HOME" \
+yes | "$PREFIX/bin/bash" "$SDK_MANAGER" --sdk_root="$ANDROID_HOME" \
   "platforms;android-35" "build-tools;35.0.0" >/dev/null
 
 BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
