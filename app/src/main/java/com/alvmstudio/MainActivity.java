@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
     private static final int REQUEST_EXPORT_AL_PACKAGE = 17;
     private static final int REQUEST_EXPORT_ANDROID_PROJECT = 18;
     private static final int REQUEST_TERMUX_BUILD_TREE = 19;
+    private static final int REQUEST_EXPORT_WEBSITE = 20;
     private static final String PREFS = "alvm_workspace";
     private static final String PREF_TREE_URI = "workspace_tree_uri";
     private static final String TERMUX_PREFS = "alvm_termux";
@@ -117,6 +118,8 @@ public class MainActivity extends Activity {
     private final Map<String, Button> nativeUiButtons = new HashMap<>();
     private String nativeUiStructureSignature = "";
     private byte[] pendingAlPackage;
+    private String pendingWebsiteHtml;
+    private String pendingWebsiteFileName = "website.html";
     private byte[] pendingAndroidProject;
     private boolean buildDirectlyWithTermux = false;
     private DocumentFile pendingTermuxSourceDocument;
@@ -403,6 +406,38 @@ public class MainActivity extends Activity {
         } catch (Exception error) {
             pendingAlPackage = null;
             showOutputInWeb("✕ .AL package error: " + error.getMessage(), "ERROR");
+        }
+    }
+
+    private void beginWebsiteExport(String html, String requestedName) {
+        if (html == null || html.trim().isEmpty()) {
+            showOutputInWeb("✕ Website export failed: the generated HTML is empty.", "ERROR");
+            return;
+        }
+        if (html.length() > 12 * 1024 * 1024) {
+            showOutputInWeb("✕ Website export failed: the HTML file is larger than the 12 MB safety limit.", "ERROR");
+            return;
+        }
+
+        String safeName = requestedName == null ? "website" : requestedName.trim();
+        safeName = safeName.replaceAll("[\\\\/:*?\\\"<>|]", "-");
+        safeName = safeName.replaceAll("\\.(?i)html?$", "");
+        safeName = safeName.replaceAll("[. ]+$", "");
+        if (safeName.isEmpty()) safeName = "website";
+        if (safeName.length() > 72) safeName = safeName.substring(0, 72);
+        pendingWebsiteHtml = html;
+        pendingWebsiteFileName = safeName + ".html";
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/html");
+        intent.putExtra(Intent.EXTRA_TITLE, pendingWebsiteFileName);
+        try {
+            showOutputInWeb("Choose Downloads or another folder to save " + pendingWebsiteFileName + ".", "READY");
+            startActivityForResult(intent, REQUEST_EXPORT_WEBSITE);
+        } catch (Exception error) {
+            pendingWebsiteHtml = null;
+            showOutputInWeb("✕ Could not open Android's save dialog: " + error.getMessage(), "ERROR");
         }
     }
 
@@ -2098,6 +2133,20 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String exportWebsite(String html, String fileName) {
+            if (html == null || html.trim().isEmpty()) {
+                return "✕ Website HTML is empty.";
+            }
+            if (html.length() > 12 * 1024 * 1024) {
+                return "✕ Website HTML exceeds the 12 MB export limit.";
+            }
+            final String websiteHtml = html;
+            final String websiteName = fileName == null ? "website.html" : fileName;
+            runOnUiThread(() -> beginWebsiteExport(websiteHtml, websiteName));
+            return "SAVE_DIALOG_OPENING";
+        }
+
+        @JavascriptInterface
         public void createAlPackage(String source, String name) {
             String sourceText = source == null ? "" : source;
             String packageName = name == null ? "ALApp" : name;
@@ -2135,7 +2184,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
-        if (requestCode == REQUEST_EXPORT_ANDROID_PROJECT) {        if (requestCode == REQUEST_TERMUX_BUILD_TREE) {
+        if (requestCode == REQUEST_TERMUX_BUILD_TREE) {
             DocumentFile sourceFile = pendingTermuxSourceDocument;
             pendingTermuxSourceDocument = null;
             if (resultCode != RESULT_OK || data == null || data.getData() == null || sourceFile == null) {
@@ -2167,6 +2216,9 @@ public class MainActivity extends Activity {
         }
 
 
+        }
+
+        if (requestCode == REQUEST_EXPORT_ANDROID_PROJECT) {
             byte[] projectBytes = pendingAndroidProject;
             pendingAndroidProject = null;
             if (resultCode != RESULT_OK || data == null || data.getData() == null || projectBytes == null) {
@@ -2180,6 +2232,28 @@ public class MainActivity extends Activity {
                 showOutputInWeb("✓ Standalone Android project ZIP saved. Open it in Android Studio and build the APK.", "SUCCESS");
             } catch (Exception error) {
                 showOutputInWeb("✕ Could not save Android project ZIP: " + error.getMessage(), "ERROR");
+            }
+            return;
+        }
+
+        if (requestCode == REQUEST_EXPORT_WEBSITE) {
+            String html = pendingWebsiteHtml;
+            String fileName = pendingWebsiteFileName;
+            pendingWebsiteHtml = null;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null || html == null) {
+                showOutputInWeb("Website export cancelled. No file was saved.", "READY");
+                return;
+            }
+            try (OutputStream output = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                if (output == null) {
+                    throw new IllegalStateException("Android could not open the selected destination.");
+                }
+                output.write(html.getBytes(StandardCharsets.UTF_8));
+                output.flush();
+                showOutputInWeb("✓ Website exported successfully: " + fileName, "SUCCESS");
+                Toast.makeText(MainActivity.this, "Website saved: " + fileName, Toast.LENGTH_LONG).show();
+            } catch (Exception error) {
+                showOutputInWeb("✕ Could not save website: " + error.getMessage(), "ERROR");
             }
             return;
         }
