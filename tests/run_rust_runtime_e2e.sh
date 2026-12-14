@@ -51,6 +51,7 @@ printf '%s\n' "$STDLIB_RESULT" | grep -Fq '"output":"7\n3\n8.5\n9\n8\n9\n9\n32\n
 
 "$ALVM_BIN" compile "$ROOT/examples/native_modules.al" -o "$WORK/native-modules.room"
 if NATIVE_RESULT="$(ALVM_DATA_DIR="$WORK/native-data" "$RUST_RUNNER" run "$WORK/native-modules.room" 2>&1)"; then :; else NATIVE_STATUS=$?; printf "Rust native module runtime failed (exit %s):\n%s\n" "$NATIVE_STATUS" "$NATIVE_RESULT" >&2; exit "$NATIVE_STATUS"; fi
+printf "Rust native module result: %s\n" "$NATIVE_RESULT" >&2
 printf '%s\n' "$NATIVE_RESULT" | grep -q '"ok":true'
 printf '%s\n' "$NATIVE_RESULT" | grep -Fq '"output":"ALVM 1.0.0\n42\n10\n-1\n0\ntrue\nALVM\n2\n12\nALALAL\ntrue\n4\ntrue\n9\n3\n0\ntrue\ntrue\nhello-alvm\n10\ntrue\ntrue\ntrue\nhello-db\ntrue\ntrue\nfalse\nlinux\n5\ntrue\nfalse\nfalse"'
 printf '%s\n' "$NATIVE_RESULT" | grep -q '"title":"AL Native Game"'
