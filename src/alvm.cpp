@@ -384,7 +384,7 @@ class SemanticAnalyzer {
               else if(e.text=="clear"){require(0);ok=true;}
             } else if(module=="Graphics") {
               if(e.text=="textAt"){require(6);ok=validString(0)&&validString(1)&&std::all_of(actual.begin()+2,actual.end(),[](Type t){return t==Type::Int;});}
-              else if(e.text=="sprite"||e.text=="rect"||e.text=="line"){require(6);ok=validString(0)&&std::all_of(actual.begin()+1,actual.end(),[](Type t){return t==Type::Int;});}
+              else if(e.text=="sprite"){require(6);ok=validString(0)&&validString(1)&&std::all_of(actual.begin()+2,actual.end(),[](Type t){return t==Type::Int;});} else if(e.text=="rect"||e.text=="line"){require(6);ok=validString(0)&&std::all_of(actual.begin()+1,actual.end(),[](Type t){return t==Type::Int;});}
               else if(e.text=="circle"){require(5);ok=validString(0)&&std::all_of(actual.begin()+1,actual.end(),[](Type t){return t==Type::Int;});}
               else if(e.text=="clear"){require(0);ok=true;}
             } else {
@@ -912,12 +912,12 @@ static void execute(const BytecodeProgram& program,const std::string& entryName=
             if(value.index()!=low.index()||value.index()!=high.index())throw Error("AL.Math.clamp operand type mismatch");
             if(auto v=std::get_if<int64_t>(&value)){auto lo=std::get<int64_t>(low),hi=std::get<int64_t>(high);if(lo>hi)throw Error("AL.Math.clamp minimum exceeds maximum");stack.emplace_back(std::max(lo,std::min(*v,hi)));}
             else if(auto v=std::get_if<float>(&value)){auto lo=std::get<float>(low),hi=std::get<float>(high);if(lo>hi)throw Error("AL.Math.clamp minimum exceeds maximum");stack.emplace_back(std::max(lo,std::min(*v,hi)));}
-            else {auto v=std::get<double>(value),lo=std::get<double>(low),hi=std::get<double>(high);if(lo>hi)throw Error("AL.Math.clamp minimum exceeds maximum");stack.emplace_back(std::max(lo,std::min(v,hi)));}
+            else {double doubleValue=std::get<double>(value);double lowValue=std::get<double>(low);double highValue=std::get<double>(high);if(lowValue>highValue)throw Error("AL.Math.clamp minimum exceeds maximum");stack.emplace_back(std::max(lowValue,std::min(doubleValue,highValue)));}
           } else if(i.text=="AL.Math.sign") {
             Value value=sameNumeric(0);int sign=0;
             if(auto v=std::get_if<int64_t>(&value))sign=(*v>0)-(*v<0);
             else if(auto v=std::get_if<float>(&value))sign=(*v>0)-(*v<0);
-            else {double v=std::get<double>(value);sign=(v>0)-(v<0);}
+            else {double doubleValue=std::get<double>(value);sign=(doubleValue>0)-(doubleValue<0);}
             stack.emplace_back((int64_t)sign);
           } else if(i.text.rfind("AL.Math.",0)==0 && args.size()>=1) {
             double value=asDouble(0),result=0.0;
@@ -980,9 +980,9 @@ static void execute(const BytecodeProgram& program,const std::string& entryName=
             const Value& value=args[1];if(array->elementKind==std::numeric_limits<size_t>::max())array->elementKind=value.index();if(value.index()!=array->elementKind)throw Error("AL.Collections.append element type mismatch");
             if(array->items.size()>=100000)throw Error("AL.Collections array limit exceeded");array->items.push_back(value);stack.emplace_back(array);
           } else if(i.text=="AL.Collections.removeAt"){
-            int64_t index=asInt(1);if(index<0||(uint64_t)index>=array->items.size())throw Error("AL.Collections.removeAt index out of bounds");array->items.erase(array->items.begin()+index);stack.emplace_back(array);
+            int64_t index=integer(args[1]);if(index<0||(uint64_t)index>=array->items.size())throw Error("AL.Collections.removeAt index out of bounds");array->items.erase(array->items.begin()+index);stack.emplace_back(array);
           } else if(i.text=="AL.Collections.set"){
-            int64_t index=asInt(1);if(index<0||(uint64_t)index>=array->items.size())throw Error("AL.Collections.set index out of bounds");if(args[2].index()!=array->elementKind)throw Error("AL.Collections.set element type mismatch");array->items[(size_t)index]=args[2];
+            int64_t index=integer(args[1]);if(index<0||(uint64_t)index>=array->items.size())throw Error("AL.Collections.set index out of bounds");if(args[2].index()!=array->elementKind)throw Error("AL.Collections.set element type mismatch");array->items[(size_t)index]=args[2];
           } else if(i.text=="AL.Collections.clear"){array->items.clear();stack.emplace_back(array);}
           else throw Error("Unknown AL.Collections API: "+i.text);
         }
@@ -1000,7 +1000,7 @@ static void execute(const BytecodeProgram& program,const std::string& entryName=
         else if(i.text.rfind("AL.System.",0)==0) {
           if(i.text=="AL.System.platform")stack.emplace_back(platformName());
           else if(i.text=="AL.System.uptimeMillis")stack.emplace_back(uptimeMillis());
-          else if(i.text=="AL.System.randomInt"){int64_t low=asInt(0),high=asInt(1);if(low>high)throw Error("AL.System.randomInt minimum exceeds maximum");static thread_local std::mt19937_64 random(std::random_device{}());std::uniform_int_distribution<int64_t> distribution(low,high);stack.emplace_back(distribution(random));}
+          else if(i.text=="AL.System.randomInt"){int64_t low=integer(args[0]),high=integer(args[1]);if(low>high)throw Error("AL.System.randomInt minimum exceeds maximum");static thread_local std::mt19937_64 random(std::random_device{}());std::uniform_int_distribution<int64_t> distribution(low,high);stack.emplace_back(distribution(random));}
           else throw Error("Unknown AL.System API: "+i.text);
         }
         else if(i.text.rfind("AL.Network.",0)==0) {
