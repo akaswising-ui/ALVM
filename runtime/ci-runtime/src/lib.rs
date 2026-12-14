@@ -389,7 +389,7 @@ fn verify(program: &Program) -> RtResult<()> {
                         | "AL.Math.ceil" | "AL.Math.round"
                         | "AL.String.length" | "AL.String.upper" | "AL.String.lower"
                         | "AL.String.contains" | "AL.String.startsWith"
-                        | "AL.String.endsWith" | "AL.String.replace" | "AL.Core.version" | "AL.Core.toString" | "AL.Math.sign" | "AL.String.isEmpty" | "AL.String.indexOf" | "AL.String.lastIndexOf" | "AL.String.repeat" | "AL.Collections.size" | "AL.Collections.copy" | "AL.Collections.contains" | "AL.Collections.indexOf" | "AL.Collections.append" | "AL.Collections.removeAt" | "AL.Collections.clear" | "AL.Files.exists" | "AL.Files.readText" | "AL.Files.size" | "AL.Files.delete" | "AL.Files.writeText" | "AL.Files.appendText" | "AL.System.platform" | "AL.System.uptimeMillis" | "AL.System.randomInt" | "AL.Network.resolve" | "AL.Network.canConnect" | "AL.Database.put" | "AL.Database.get" | "AL.Database.contains" | "AL.Database.remove" | "AL.Audio.isSupported") { 1 } else { 0 }) - arg;
+                        | "AL.String.endsWith" | "AL.String.replace" | "AL.Core.version" | "AL.Core.toString" | "AL.Math.sign" | "AL.Math.clamp" | "AL.Math.sin" | "AL.Math.cos" | "AL.Math.tan" | "AL.Math.asin" | "AL.Math.acos" | "AL.Math.atan" | "AL.Math.log" | "AL.Math.log10" | "AL.Math.exp" | "AL.Math.radians" | "AL.Math.degrees" | "AL.Math.atan2" | "AL.String.isEmpty" | "AL.String.indexOf" | "AL.String.lastIndexOf" | "AL.String.repeat" | "AL.Collections.size" | "AL.Collections.copy" | "AL.Collections.contains" | "AL.Collections.indexOf" | "AL.Collections.append" | "AL.Collections.removeAt" | "AL.Collections.clear" | "AL.Files.exists" | "AL.Files.readText" | "AL.Files.size" | "AL.Files.delete" | "AL.Files.writeText" | "AL.Files.appendText" | "AL.System.platform" | "AL.System.uptimeMillis" | "AL.System.randomInt" | "AL.Network.resolve" | "AL.Network.canConnect" | "AL.Database.put" | "AL.Database.get" | "AL.Database.contains" | "AL.Database.remove" | "AL.Audio.isSupported") { 1 } else { 0 }) - arg;
                 }
                 CALL => {
                     if arg <= 0 || arg as usize >= functions.len() {
@@ -669,8 +669,7 @@ fn ui_elements_collide(left: &UiElement, right: &UiElement) -> bool {
 
 
 fn sandbox_root() -> RtResult<PathBuf> {
-    let root = std::env::var_os("ALVM_DATA_DIR").map(PathBuf::from)
-        .unwrap_or(std::env::current_dir()?.join(".alvm-data"));
+    let root = match std::env::var_os("ALVM_DATA_DIR") { Some(value) => PathBuf::from(value), None => std::env::current_dir().map_err(|e| RuntimeError(format!("Cannot resolve AL working directory: {e}")))?.join(".alvm-data") };
     fs::create_dir_all(&root).map_err(|e| RuntimeError(format!("Cannot create AL data sandbox: {e}")))?;
     fs::canonicalize(&root).map_err(|e| RuntimeError(format!("Cannot resolve AL data sandbox: {e}")))
 }
@@ -685,7 +684,8 @@ fn sandbox_path(value: &str, create_parent: bool) -> RtResult<PathBuf> {
     let candidate = root.join(value);
     let parent = candidate.parent().ok_or_else(|| RuntimeError("Invalid AL sandbox path".into()))?;
     if create_parent { fs::create_dir_all(parent).map_err(|e| RuntimeError(format!("Cannot create AL data directory: {e}")))?; }
-    let canonical_parent = fs::canonicalize(parent).map_err(|_| RuntimeError("AL path parent does not exist inside the data sandbox".into()))?;
+    if create_parent { fs::create_dir_all(parent).map_err(|e| RuntimeError(format!("Cannot create AL data directory: {e}")))?; }
+    let canonical_parent = if parent.exists() { fs::canonicalize(parent).map_err(|_| RuntimeError("Cannot resolve AL path parent".into()))? } else { root.clone() };
     if !canonical_parent.starts_with(&root) { return error("AL path escapes the data sandbox"); }
     if candidate.exists() {
         let resolved = fs::canonicalize(&candidate).map_err(|_| RuntimeError("Cannot resolve AL file path".into()))?;
