@@ -794,6 +794,7 @@ public class MainActivity extends Activity {
                 + "1. Install the current Termux app from its official F-Droid or GitHub release.\n"
                 + "2. Open Termux and run:\n"
                 + "termux-setup-storage\n"
+                + "Allow Termux shared storage in Android Settings > Apps > Termux > Permissions > Files and media; on Android 11+ enable All files access if required.\n"
                 + "mkdir -p ~/.termux\n"
                 + "if grep -q '^allow-external-apps=' ~/.termux/termux.properties; then sed -i 's/^allow-external-apps=.*/allow-external-apps=true/' ~/.termux/termux.properties; else echo 'allow-external-apps=true' >> ~/.termux/termux.properties; fi\n"
                 + "termux-reload-settings\n\n"
