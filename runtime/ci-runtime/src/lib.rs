@@ -387,7 +387,7 @@ fn verify(program: &Program) -> RtResult<()> {
                         | "AL.Math.abs" | "AL.Math.min" | "AL.Math.max"
                         | "AL.Math.sqrt" | "AL.Math.pow" | "AL.Math.floor"
                         | "AL.Math.ceil" | "AL.Math.round"
-                        | "AL.String.length" | "AL.String.upper" | "AL.String.lower"
+                        | "AL.String.length" | "AL.String.trim" | "AL.String.upper" | "AL.String.lower"
                         | "AL.String.contains" | "AL.String.startsWith"
                         | "AL.String.endsWith" | "AL.String.replace" | "AL.Core.version" | "AL.Core.toString" | "AL.Math.sign" | "AL.Math.clamp" | "AL.Math.sin" | "AL.Math.cos" | "AL.Math.tan" | "AL.Math.asin" | "AL.Math.acos" | "AL.Math.atan" | "AL.Math.log" | "AL.Math.log10" | "AL.Math.exp" | "AL.Math.radians" | "AL.Math.degrees" | "AL.Math.atan2" | "AL.String.isEmpty" | "AL.String.indexOf" | "AL.String.lastIndexOf" | "AL.String.repeat" | "AL.Collections.size" | "AL.Collections.copy" | "AL.Collections.contains" | "AL.Collections.indexOf" | "AL.Collections.append" | "AL.Collections.removeAt" | "AL.Collections.clear" | "AL.Files.exists" | "AL.Files.readText" | "AL.Files.size" | "AL.Files.delete" | "AL.Files.writeText" | "AL.Files.appendText" | "AL.System.platform" | "AL.System.uptimeMillis" | "AL.System.randomInt" | "AL.Network.resolve" | "AL.Network.canConnect" | "AL.Database.put" | "AL.Database.get" | "AL.Database.contains" | "AL.Database.remove" | "AL.Audio.isSupported") { 1 } else { 0 }) - arg;
                 }
