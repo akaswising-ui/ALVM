@@ -814,30 +814,6 @@ fn ui_call(instruction: &Instruction, args: &[RuntimeValue], stack: &mut Vec<Run
                 };
                 if !result.is_finite(){return error("AL.Math result is not finite");}stack.push(RuntimeValue::Double(result));
             }
-            "AL.Math.clamp" => {
-                let value=numeric(0)?;let low=numeric(1)?;let high=numeric(2)?;
-                let result=match(value,low,high){
-                    (RuntimeValue::Int(v),RuntimeValue::Int(lo),RuntimeValue::Int(hi))=>{if lo>hi{return error("AL.Math.clamp minimum exceeds maximum");}RuntimeValue::Int(v.max(lo).min(hi))},
-                    (RuntimeValue::Float(v),RuntimeValue::Float(lo),RuntimeValue::Float(hi))=>{if lo>hi{return error("AL.Math.clamp minimum exceeds maximum");}RuntimeValue::Float(v.max(lo).min(hi))},
-                    (RuntimeValue::Double(v),RuntimeValue::Double(lo),RuntimeValue::Double(hi))=>{if lo>hi{return error("AL.Math.clamp minimum exceeds maximum");}RuntimeValue::Double(v.max(lo).min(hi))},
-                    _=>return error("AL.Math.clamp operand type mismatch"),
-                };stack.push(result);
-            }
-            "AL.Math.sign"=>{
-                let result=match numeric(0)?{RuntimeValue::Int(v)=>(v>0) as i64-(v<0) as i64,RuntimeValue::Float(v)=>(v>0.0) as i64-(v<0.0) as i64,RuntimeValue::Double(v)=>(v>0.0) as i64-(v<0.0) as i64,_=>return error("AL.Math.sign requires a numeric value")};
-                stack.push(RuntimeValue::Int(result));
-            }
-            "AL.Math.sin"|"AL.Math.cos"|"AL.Math.tan"|"AL.Math.asin"|"AL.Math.acos"|"AL.Math.atan"|"AL.Math.log"|"AL.Math.log10"|"AL.Math.exp"|"AL.Math.radians"|"AL.Math.degrees"|"AL.Math.atan2"=>{
-                let value=double(0)?;
-                let result=match name{
-                    "AL.Math.sin"=>value.sin(),"AL.Math.cos"=>value.cos(),"AL.Math.tan"=>value.tan(),
-                    "AL.Math.asin"=>value.asin(),"AL.Math.acos"=>value.acos(),"AL.Math.atan"=>value.atan(),
-                    "AL.Math.log"=>value.ln(),"AL.Math.log10"=>value.log10(),"AL.Math.exp"=>value.exp(),
-                    "AL.Math.radians"=>value.to_radians(),"AL.Math.degrees"=>value.to_degrees(),
-                    "AL.Math.atan2"=>value.atan2(double(1)?),_=>return error(format!("Unknown AL.Math API: {name}")),
-                };
-                if !result.is_finite(){return error("AL.Math result is not finite");}stack.push(RuntimeValue::Double(result));
-            }
             "AL.Math.sqrt" => {
                 let value = double(0)?;
                 if value < 0.0 { return error("AL.Math.sqrt domain error"); }
@@ -876,16 +852,7 @@ fn ui_call(instruction: &Instruction, args: &[RuntimeValue], stack: &mut Vec<Run
             "AL.String.startsWith" => { let prefix=string(1)?; stack.push(RuntimeValue::Bool(value.starts_with(prefix.as_str()))); }
             "AL.String.endsWith" => { let suffix=string(1)?; stack.push(RuntimeValue::Bool(value.ends_with(suffix.as_str()))); }
             "AL.String.replace" => { let search=string(1)?; let replacement=string(2)?; stack.push(RuntimeValue::String(value.replace(search.as_str(), replacement.as_str()))); }
-            "AL.String.trim"=>stack.push(RuntimeValue::String(value.trim_matches(char::is_ascii_whitespace).to_string())),
-            "AL.String.isEmpty"=>stack.push(RuntimeValue::Bool(value.is_empty())),
-            "AL.String.indexOf"=>{let needle=string(1)?;stack.push(RuntimeValue::Int(value.find(needle.as_str()).map(|v|v as i64).unwrap_or(-1)));},
-            "AL.String.lastIndexOf"=>{let needle=string(1)?;stack.push(RuntimeValue::Int(value.rfind(needle.as_str()).map(|v|v as i64).unwrap_or(-1)));},
-            "AL.String.repeat"=>{
-                let count=match args.get(1){Some(RuntimeValue::Int(v))=>*v,_=>return error("AL.String.repeat count must be int")};
-                if !(0..=100_000).contains(&count)||value.len().saturating_mul(count as usize)>1_000_000{return error("AL.String.repeat result exceeds its safety limit");}
-                stack.push(RuntimeValue::String(value.repeat(count as usize)));
-            }
-            "AL.String.trim"=>stack.push(RuntimeValue::String(value.trim_matches(char::is_ascii_whitespace).to_string())),
+            "AL.String.trim"=>stack.push(RuntimeValue::String(value.trim_matches(|ch: char| ch.is_ascii_whitespace()).to_string())),
             "AL.String.isEmpty"=>stack.push(RuntimeValue::Bool(value.is_empty())),
             "AL.String.indexOf"=>{let needle=string(1)?;stack.push(RuntimeValue::Int(value.find(needle.as_str()).map(|v|v as i64).unwrap_or(-1)));},
             "AL.String.lastIndexOf"=>{let needle=string(1)?;stack.push(RuntimeValue::Int(value.rfind(needle.as_str()).map(|v|v as i64).unwrap_or(-1)));},
