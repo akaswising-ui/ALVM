@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
-set -eu
+set -euo pipefail
 
 fail() {
   echo "ALVM_BUILD_ERROR: $*" >&2
@@ -9,10 +9,14 @@ fail() {
 PROJECT_ZIP="${1:-}"
 OUTPUT_DIR="${2:-}"
 APK_NAME="${3:-ALVMApp-debug.apk}"
+EXPECTED_PROJECT_SHA256="${4:-}"
 
 [ -n "$PROJECT_ZIP" ] || fail "Project ZIP path was not supplied."
 [ -n "$OUTPUT_DIR" ] || fail "APK output folder was not supplied."
 [ -f "$PROJECT_ZIP" ] || fail "Project ZIP is not readable: $PROJECT_ZIP"
+[[ "$EXPECTED_PROJECT_SHA256" =~ ^[0-9a-f]{64}$ ]] || fail "A valid ALVM project SHA-256 digest was not supplied."
+ACTUAL_PROJECT_SHA256="$(sha256sum "$PROJECT_ZIP" | awk '{print $1}')"
+[ "$ACTUAL_PROJECT_SHA256" = "$EXPECTED_PROJECT_SHA256" ] || fail "Android project ZIP integrity check failed; the shared file changed after ALVM exported it."
 case "$OUTPUT_DIR" in
   /storage/emulated/0/*) ;;
   *) fail "Output folder must be inside shared internal storage (Download is recommended)." ;;
