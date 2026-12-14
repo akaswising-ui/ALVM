@@ -1017,9 +1017,8 @@ static void execute(const BytecodeProgram& program,const std::string& entryName=
           else throw Error("Unknown AL.Database API: "+i.text);
         }
         else if(i.text=="AL.Audio.isSupported")stack.emplace_back(false);
-        else if(i.text.rfind("UI.",0)==0) {
-          i.text=i.text.substr(3);
-          auto asString=[&](size_t n)->std::string{if(n>=args.size()||!std::holds_alternative<std::string>(args[n]))throw Error("UI API expected string argument");return std::get<std::string>(args[n]);};
+        else {
+        auto asString=[&](size_t n)->std::string{if(n>=args.size()||!std::holds_alternative<std::string>(args[n]))throw Error("UI API expected string argument");return std::get<std::string>(args[n]);};
         auto asInt=[&](size_t n)->int64_t{if(n>=args.size())throw Error("UI API missing integer argument");return integer(args[n]);};
         auto asDouble=[&](size_t n)->double{if(n>=args.size()||!std::holds_alternative<double>(args[n]))throw Error("UI API expected double argument");return std::get<double>(args[n]);};
         auto findElement=[&](const std::string& id)->UiElement*{for(auto& e:activeUiElements)if(e.id==id)return &e;return nullptr;};
