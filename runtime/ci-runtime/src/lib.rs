@@ -8,12 +8,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as JsonValue};
 use sha2::{Digest, Sha256};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::{CStr, CString};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::raw::c_char;
 use std::path::{Path, PathBuf};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::rc::Rc;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use zip::write::FileOptions;
@@ -386,7 +389,7 @@ fn verify(program: &Program) -> RtResult<()> {
                         | "AL.Math.ceil" | "AL.Math.round"
                         | "AL.String.length" | "AL.String.upper" | "AL.String.lower"
                         | "AL.String.contains" | "AL.String.startsWith"
-                        | "AL.String.endsWith" | "AL.String.replace") { 1 } else { 0 }) - arg;
+                        | "AL.String.endsWith" | "AL.String.replace" | "AL.Core.version" | "AL.Core.toString" | "AL.Math.sign" | "AL.String.isEmpty" | "AL.String.indexOf" | "AL.String.lastIndexOf" | "AL.String.repeat" | "AL.Collections.size" | "AL.Collections.copy" | "AL.Collections.contains" | "AL.Collections.indexOf" | "AL.Collections.append" | "AL.Collections.removeAt" | "AL.Collections.clear" | "AL.Files.exists" | "AL.Files.readText" | "AL.Files.size" | "AL.Files.delete" | "AL.Files.writeText" | "AL.Files.appendText" | "AL.System.platform" | "AL.System.uptimeMillis" | "AL.System.randomInt" | "AL.Network.resolve" | "AL.Network.canConnect" | "AL.Database.put" | "AL.Database.get" | "AL.Database.contains" | "AL.Database.remove" | "AL.Audio.isSupported") { 1 } else { 0 }) - arg;
                 }
                 CALL => {
                     if arg <= 0 || arg as usize >= functions.len() {
@@ -662,6 +665,89 @@ fn ui_elements_collide(left: &UiElement, right: &UiElement) -> bool {
     let Some((lx1, ly1, lx2, ly2)) = bounds(left) else { return false; };
     let Some((rx1, ry1, rx2, ry2)) = bounds(right) else { return false; };
     lx1 < rx2 && lx2 > rx1 && ly1 < ry2 && ly2 > ry1
+}
+
+
+fn sandbox_root() -> RtResult<PathBuf> {
+    let root = std::env::var_os("ALVM_DATA_DIR").map(PathBuf::from)
+        .unwrap_or(std::env::current_dir()?.join(".alvm-data"));
+    fs::create_dir_all(&root).map_err(|e| RuntimeError(format!("Cannot create AL data sandbox: {e}")))?;
+    fs::canonicalize(&root).map_err(|e| RuntimeError(format!("Cannot resolve AL data sandbox: {e}")))
+}
+fn safe_relative_path(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 240 && !value.starts_with('/') && !value.contains('\\')
+        && value.split('/').all(|part| !part.is_empty() && part != "." && part != ".."
+            && part.chars().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.')))
+}
+fn sandbox_path(value: &str, create_parent: bool) -> RtResult<PathBuf> {
+    if !safe_relative_path(value) { return error("AL path must be a safe relative path without '.' or '..' segments"); }
+    let root = sandbox_root()?;
+    let candidate = root.join(value);
+    let parent = candidate.parent().ok_or_else(|| RuntimeError("Invalid AL sandbox path".into()))?;
+    if create_parent { fs::create_dir_all(parent).map_err(|e| RuntimeError(format!("Cannot create AL data directory: {e}")))?; }
+    let canonical_parent = fs::canonicalize(parent).map_err(|_| RuntimeError("AL path parent does not exist inside the data sandbox".into()))?;
+    if !canonical_parent.starts_with(&root) { return error("AL path escapes the data sandbox"); }
+    if candidate.exists() {
+        let resolved = fs::canonicalize(&candidate).map_err(|_| RuntimeError("Cannot resolve AL file path".into()))?;
+        if !resolved.starts_with(&root) { return error("AL path resolves outside the data sandbox"); }
+        Ok(resolved)
+    } else {
+        Ok(canonical_parent.join(candidate.file_name().ok_or_else(|| RuntimeError("Invalid AL file name".into()))?))
+    }
+}
+fn hex_encode(value: &str) -> String {
+    const HEX: &[u8;16] = b"0123456789abcdef";
+    let mut result=String::with_capacity(value.len()*2);
+    for byte in value.as_bytes(){result.push(HEX[(byte>>4) as usize] as char);result.push(HEX[(byte&15) as usize] as char);}
+    result
+}
+fn hex_decode(value: &str) -> RtResult<String> {
+    if value.len()%2!=0{return error("Corrupt AL database record");}
+    let digit=|ch:u8|->Option<u8>{match ch{b'0'..=b'9'=>Some(ch-b'0'),b'a'..=b'f'=>Some(ch-b'a'+10),b'A'..=b'F'=>Some(ch-b'A'+10),_=>None}};
+    let source=value.as_bytes();let mut bytes=Vec::with_capacity(source.len()/2);
+    for index in (0..source.len()).step_by(2){let hi=digit(source[index]).ok_or_else(||RuntimeError("Corrupt AL database record".into()))?;let lo=digit(source[index+1]).ok_or_else(||RuntimeError("Corrupt AL database record".into()))?;bytes.push((hi<<4)|lo);}
+    String::from_utf8(bytes).map_err(|_|RuntimeError("Corrupt UTF-8 in AL database".into()))
+}
+fn read_database(name:&str)->RtResult<BTreeMap<String,String>>{
+    if !safe_relative_path(name)||name.contains('/') {return error("AL.Database name must be one safe path segment");}
+    let file=sandbox_path(&format!("database/{name}.aldb"),false)?;
+    let content=match fs::read_to_string(file){Ok(v)=>v,Err(e) if e.kind()==std::io::ErrorKind::NotFound=>return Ok(BTreeMap::new()),Err(e)=>return Err(RuntimeError(format!("Cannot read AL database: {e}")))};
+    if content.len()>4*1024*1024{return error("AL database exceeds 4 MiB");}
+    let mut values=BTreeMap::new();
+    for line in content.lines(){let (key,value)=line.split_once('=').ok_or_else(||RuntimeError("Corrupt AL database record".into()))?;values.insert(hex_decode(key)?,hex_decode(value)?);}
+    Ok(values)
+}
+fn write_database(name:&str,values:&BTreeMap<String,String>)->RtResult<()>{
+    if !safe_relative_path(name)||name.contains('/') {return error("AL.Database name must be one safe path segment");}
+    let file=sandbox_path(&format!("database/{name}.aldb"),true)?;let temporary=file.with_extension("aldb.tmp");let mut content=String::new();
+    for (key,value) in values{content.push_str(&hex_encode(key));content.push('=');content.push_str(&hex_encode(value));content.push('\n');if content.len()>4*1024*1024{return error("AL database exceeds 4 MiB");}}
+    fs::write(&temporary,content).map_err(|e|RuntimeError(format!("Cannot write AL database: {e}")))?;
+    if let Err(error)=fs::rename(&temporary,&file){let _=fs::remove_file(&file);fs::rename(&temporary,&file).map_err(|_|RuntimeError(format!("Cannot commit AL database: {error}")))?;}
+    Ok(())
+}
+fn platform_name()->&'static str{
+    if cfg!(target_os="android"){"android"}else if cfg!(target_os="windows"){"windows"}else if cfg!(target_os="macos"){"macos"}else if cfg!(target_os="linux"){"linux"}else{"unknown"}
+}
+fn uptime_millis()->i64{static START:OnceLock<Instant>=OnceLock::new();START.get_or_init(Instant::now).elapsed().as_millis().min(i64::MAX as u128) as i64}
+fn random_int(minimum:i64,maximum:i64)->RtResult<i64>{
+    if minimum>maximum{return error("AL.System.randomInt minimum exceeds maximum");}
+    static STATE:AtomicU64=AtomicU64::new(0x9e3779b97f4a7c15);
+    let clock=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
+    let mut value=STATE.fetch_add(0x9e3779b97f4a7c15,Ordering::Relaxed)^clock;
+    value^=value>>12;value^=value<<25;value^=value>>27;value=value.wrapping_mul(0x2545f4914f6cdd1d);
+    let span=(maximum as i128-minimum as i128+1) as u128;Ok((minimum as i128+(value as u128%span) as i128) as i64)
+}
+fn resolve_network_host(host:&str)->RtResult<String>{
+    if host.is_empty()||host.len()>253{return error("AL.Network host is invalid");}
+    let addresses=(host,0).to_socket_addrs().map_err(|_|RuntimeError("AL.Network could not resolve host".into()))?;
+    addresses.into_iter().next().map(|address|address.ip().to_string()).ok_or_else(||RuntimeError("AL.Network could not resolve host".into()))
+}
+fn network_can_connect(host:&str,port:i64,timeout_ms:i64)->RtResult<bool>{
+    if !(1..=65535).contains(&port)||!(1..=30000).contains(&timeout_ms){return error("AL.Network port must be 1..65535 and timeout must be 1..30000 ms");}
+    if host.is_empty()||host.len()>253{return error("AL.Network host is invalid");}
+    let addresses=match (host,port as u16).to_socket_addrs(){Ok(v)=>v,Err(_)=>return Ok(false)};
+    for address in addresses{if TcpStream::connect_timeout(&address,Duration::from_millis(timeout_ms as u64)).is_ok(){return Ok(true);}}
+    Ok(false)
 }
 
 fn ui_call(instruction: &Instruction, args: &[RuntimeValue], stack: &mut Vec<RuntimeValue>, state: &mut UiState) -> RtResult<()> {
