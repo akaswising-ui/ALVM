@@ -846,19 +846,11 @@ public class MainActivity extends Activity {
 
     private void runTermuxToolchainSetup() {
         if (!ensureTermuxAccess()) return;
-        File setupFile = new File(getCacheDir(), "alvm-termux-setup.sh");
-        try (InputStream input = getAssets().open("alvm-termux-setup.sh");
-             OutputStream output = new FileOutputStream(setupFile)) {
-            copy(input, output);
-        } catch (Exception error) {
-            showOutputInWeb("✕ Could not read the Termux setup script: " + error.getMessage(), "ERROR");
-            return;
-        }
-
-        try (InputStream input = new FileInputStream(setupFile)) {
+        try (InputStream input = getAssets().open("alvm-termux-setup.sh")) {
             String script = new String(readAll(input), StandardCharsets.UTF_8);
             Intent command = new Intent(TERMUX_RUN_COMMAND);
             command.setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE);
+            command.setAction(TERMUX_RUN_COMMAND);
             command.putExtra("com.termux.RUN_COMMAND_PATH", "$PREFIX/bin/bash");
             command.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", new String[]{"-s"});
             command.putExtra("com.termux.RUN_COMMAND_WORKDIR", "$HOME");
@@ -871,8 +863,6 @@ public class MainActivity extends Activity {
             showOutputInWeb("✓ Termux setup command sent. Complete the tool installation in the Termux session, then return to ALVM Studio.", "BUILDING");
         } catch (Exception error) {
             showOutputInWeb("✕ Could not start Termux setup: " + error.getMessage(), "ERROR");
-        } finally {
-            setupFile.delete();
         }
     }
 
@@ -987,18 +977,12 @@ public class MainActivity extends Activity {
             String apkName = baseName + "-debug.apk";
 
             writeTermuxBuildFile(buildFolder, zipName, "application/zip", projectBytes);
-            byte[] scriptBytes;
-            try (InputStream script = getAssets().open("alvm-termux-build.sh")) {
-                scriptBytes = readAll(script);
-            }
-            writeTermuxBuildFile(buildFolder, "alvm-termux-build.sh", "text/x-shellscript", scriptBytes);
 
             String buildPath = new File(sharedPath, "ALVMBuild").getAbsolutePath();
             String outputPath = new File(buildPath, "output").getAbsolutePath();
             String zipPath = new File(buildPath, zipName).getAbsolutePath();
-            String scriptPath = new File(buildPath, "alvm-termux-build.sh").getAbsolutePath();
 
-            startTermuxGradleBuild(scriptPath, zipPath, outputPath, apkName);
+            startTermuxGradleBuild(zipPath, outputPath, apkName);
             showOutputInWeb("✓ AL source compiled to .room v10 for " + abi
                     + ". Termux is assembling the Android APK. The output will be saved to "
                     + outputPath + "/" + apkName + ".", "BUILDING");
@@ -1007,8 +991,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void startTermuxGradleBuild(String scriptPath, String zipPath,
-                                        String outputPath, String apkName) {
+    private void startTermuxGradleBuild(String zipPath, String outputPath, String apkName) {
         int requestCode = (int) (System.nanoTime() & 0x7fffffffL);
         Intent resultIntent = new Intent(this, TermuxBuildResultService.class);
         resultIntent.setData(Uri.parse("alvm://termux-build/" + requestCode));
@@ -1018,18 +1001,21 @@ public class MainActivity extends Activity {
         PendingIntent resultPendingIntent = PendingIntent.getService(
                 this, requestCode, resultIntent, pendingFlags);
 
-        Intent command = new Intent(TERMUX_RUN_COMMAND);
-        command.setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE);
-        command.putExtra("com.termux.RUN_COMMAND_PATH", "$PREFIX/bin/bash");
-        command.putExtra("com.termux.RUN_COMMAND_ARGUMENTS",
-                new String[]{scriptPath, zipPath, outputPath, apkName});
-        command.putExtra("com.termux.RUN_COMMAND_WORKDIR", "$HOME");
-        command.putExtra("com.termux.RUN_COMMAND_BACKGROUND", true);
-        command.putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", resultPendingIntent);
-        command.putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Build " + apkName);
-        command.putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION",
-                "Compiles the AL Android Player project with Gradle 8.9 on this phone.");
-        try {
+        try (InputStream input = getAssets().open("alvm-termux-build.sh")) {
+            String script = new String(readAll(input), StandardCharsets.UTF_8);
+            Intent command = new Intent(TERMUX_RUN_COMMAND);
+            command.setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE);
+            command.setAction(TERMUX_RUN_COMMAND);
+            command.putExtra("com.termux.RUN_COMMAND_PATH", "$PREFIX/bin/bash");
+            command.putExtra("com.termux.RUN_COMMAND_ARGUMENTS",
+                    new String[]{"-s", "--", zipPath, outputPath, apkName});
+            command.putExtra("com.termux.RUN_COMMAND_WORKDIR", "$HOME");
+            command.putExtra("com.termux.RUN_COMMAND_BACKGROUND", true);
+            command.putExtra("com.termux.RUN_COMMAND_STDIN", script);
+            command.putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", resultPendingIntent);
+            command.putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Build " + apkName);
+            command.putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION",
+                    "Compiles the AL Android Player project with Gradle 8.9 on this phone.");
             startService(command);
         } catch (Exception error) {
             throw new IllegalStateException("Termux could not start the Gradle build. "
