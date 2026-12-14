@@ -191,9 +191,6 @@ const modules: Module[] = [
       { id: 'strings', title: 'String utilities', description: 'Byte length, search, trimming, replacement and repeat.', snippet: 'int size = AL.String.length("Hello");\nstring clean = AL.String.trim("  ALVM  ");\nstring upper = AL.String.upper("hello");\nstring repeated = AL.String.repeat("AL", 3);' },
       { id: 'collections', title: 'Primitive array helpers', description: 'Append, search, copy and mutate existing primitive arrays.', snippet: 'int[] values = [10, 20];\nvalues = AL.Collections.append(values, 30);\nboolean found = AL.Collections.contains(values, 20);\nAL.Collections.set(values, 0, 5);' },
       { id: 'system', title: 'Runtime system', description: 'Platform, process uptime and random integers.', snippet: 'string platform = AL.System.platform();\nint number = AL.System.randomInt(1, 10);' }
-      { id: 'strings', title: 'String utilities', description: 'Text length, search and replacement.', snippet: 'int size = AL.String.length("Hello");\nstring upper = AL.String.upper("hello");\nboolean hasAL = AL.String.contains("AL language", "AL");' },
-      { id: 'collections', title: 'Collections', description: 'List and map data structures.', snippet: 'List numbers = List.create();\nnumbers.add(10);\nnumbers.add(20);' },
-      { id: 'date', title: 'Date and time', description: 'Date and clock helpers.', snippet: 'Date.today();\nTime.now();' }
     ]
   },
   {
@@ -213,7 +210,7 @@ const modules: Module[] = [
     entries: [
       { id: 'canvas', title: 'Canvas', description: 'Create a drawing surface.', snippet: 'AL.Graphics.rect("panel", 20, 20, 180, 90, 4294901760);' },
       { id: 'shapes', title: 'Shapes', description: 'Draw circles, rectangles and lines.', snippet: 'AL.Graphics.circle("orb", 120, 120, 50, 4294901760);\nAL.Graphics.line("edge", 20, 20, 180, 90, 4278190335);' },
-      { id: 'image', title: 'Image renderer', description: 'Place an image in a scene.', snippet: 'Graphics.image("assets/photo.png", 40, 40);' }
+      { id: 'image', title: 'Sprite renderer', description: 'Render an app-package asset with the native sprite call.', snippet: 'AL.Graphics.sprite("hero", "assets/hero.png", 40, 40, 64, 64);' }
     ]
   },
   {
