@@ -246,7 +246,7 @@ if [[ "$STDLIB_ACTUAL" != "$STDLIB_EXPECTED" ]]; then
 fi
 
 ALVM_DATA_DIR="$TMP/native-data-cpp" "$BIN" compile "$ROOT/examples/native_modules.al" -o "$TMP/native-modules.room"
-NATIVE_EXPECTED="$(printf 'ALVM 1.0.0\n42\n10\n-1\n0\ntrue\nALVM\n2\n12\nALALAL\ntrue\n4\ntrue\n9\n3\n0\ntrue\ntrue\nhello-alvm\n10\ntrue\ntrue\ntrue\nhello-db\ntrue\ntrue\nfalse\nlinux\n5\ntrue\nfalse\nfalse')"
+NATIVE_EXPECTED="$(printf 'ALVM 1.0.0\n42\n10\n-1\n0\ntrue\nALVM\n2\n12\nALALAL\ntrue\n4\ntrue\n9\n3\n0\ntrue\ntrue\nhello-alvm\n10\ntrue\ntrue\ntrue\nhello-db\ntrue\ntrue\nfalse\nlinux\n5\ntrue\nfalse\nfalse\n7\ntrue')"
 NATIVE_ACTUAL="$(ALVM_DATA_DIR="$TMP/native-data-cpp" "$BIN" run "$TMP/native-modules.room")"
 if [[ "$NATIVE_ACTUAL" != "$NATIVE_EXPECTED" ]]; then
   "$BIN" disasm "$TMP/native-modules.room" >&2
@@ -254,7 +254,7 @@ if [[ "$NATIVE_ACTUAL" != "$NATIVE_EXPECTED" ]]; then
   exit 1
 fi
 NATIVE_UI="$(ALVM_DATA_DIR="$TMP/native-data-cpp" "$BIN" ui "$TMP/native-modules.room")"
-if [[ "$NATIVE_UI" != *'"title":"AL Native Game"'* || "$NATIVE_UI" != *'"kind":"rect","id":"box"'* || "$NATIVE_UI" != *'"kind":"touchArea","id":"touch"'* ]]; then
+if [[ "$NATIVE_UI" != *'"title":"AL Native Game"'* || "$NATIVE_UI" != *'"visible":true'* || "$NATIVE_UI" != *'"frameCallback":"onTouch"'* || "$NATIVE_UI" != *'"kind":"text","id":"status"'* || "$NATIVE_UI" != *'"kind":"button","id":"run"'* || "$NATIVE_UI" != *'"kind":"rect","id":"box"'* || "$NATIVE_UI" != *'"kind":"circle","id":"orb"'* || "$NATIVE_UI" != *'"kind":"line","id":"edge"'* || "$NATIVE_UI" != *'"kind":"sprite","id":"hero"'* || "$NATIVE_UI" != *'"kind":"touchArea","id":"touch"'* ]]; then
   printf 'AL namespace UI/Graphics/Game aliases failed:\n%s\n' "$NATIVE_UI" >&2
   exit 1
 fi
