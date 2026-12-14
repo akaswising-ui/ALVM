@@ -22,7 +22,7 @@ public final class Game2DView extends View {
         void onTouch(String callback, String id, int x, int y);
     }
 
-    private final JSONArray elements;
+    private JSONArray elements;
     private final TouchHandler touchHandler;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Map<String, Bitmap> spriteCache = new HashMap<>();
@@ -33,20 +33,32 @@ public final class Game2DView extends View {
         this.touchHandler = touchHandler;
         setBackgroundColor(Color.rgb(8, 12, 22));
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        setClickable(true);
+        setFocusable(true);
+    }
+
+    public void setElements(JSONArray nextElements) {
+        elements = nextElements == null ? new JSONArray() : nextElements;
+        postInvalidateOnAnimation();
+    }
+
+    private void allowParentIntercept() {
+        android.view.ViewParent parent = getParent();
+        if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         final int action = event.getActionMasked();
 
-        // Game2DView is hosted inside a ScrollView. Without this, the parent
-        // steals vertical drags before the game receives the release event.
+        // The containing ScrollView must not cancel a game gesture.
         if (action == MotionEvent.ACTION_DOWN) {
-            getParent().requestDisallowInterceptTouchEvent(true);
+            android.view.ViewParent parent = getParent();
+            if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
             return true;
         }
         if (action == MotionEvent.ACTION_CANCEL) {
-            getParent().requestDisallowInterceptTouchEvent(false);
+            allowParentIntercept();
             return true;
         }
         if (action != MotionEvent.ACTION_UP) return true;
@@ -59,6 +71,7 @@ public final class Game2DView extends View {
             final float offsetY = (getHeight() - 480f * scale) / 2f;
             final int x = Math.round((event.getX() - offsetX) / scale);
             final int y = Math.round((event.getY() - offsetY) / scale);
+            if (x < 0 || x >= 320 || y < 0 || y >= 480) return true;
             for (int index = elements.length() - 1; index >= 0; index--) {
                 JSONObject item = elements.optJSONObject(index);
                 if (item == null || !"touchArea".equals(item.optString("kind", ""))) continue;
@@ -77,7 +90,7 @@ public final class Game2DView extends View {
             }
             return true;
         } finally {
-            getParent().requestDisallowInterceptTouchEvent(false);
+            allowParentIntercept();
         }
     }
 
