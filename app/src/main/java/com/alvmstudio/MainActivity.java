@@ -420,8 +420,8 @@ public class MainActivity extends Activity {
         }
 
         String safeName = requestedName == null ? "website" : requestedName.trim();
-        safeName = safeName.replaceAll("[\\\\/:*?\\\"<>|]", "-");
-        safeName = safeName.replaceAll("\\.(?i)html?$", "");
+        safeName = safeName.replaceAll("[^A-Za-z0-9._-]", "_");
+        safeName = safeName.replaceAll("(?i)\\.html?$", "");
         safeName = safeName.replaceAll("[. ]+$", "");
         if (safeName.isEmpty()) safeName = "website";
         if (safeName.length() > 72) safeName = safeName.substring(0, 72);
@@ -2213,9 +2213,6 @@ public class MainActivity extends Activity {
                 showOutputInWeb("✕ Could not save the APK build folder permission: " + error.getMessage(), "ERROR");
             }
             return;
-        }
-
-
         }
 
         if (requestCode == REQUEST_EXPORT_ANDROID_PROJECT) {
