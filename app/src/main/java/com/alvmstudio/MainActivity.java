@@ -881,7 +881,8 @@ public class MainActivity extends Activity {
         }
         Uri treeUri = Uri.parse(savedTree);
         String sharedPath = primarySharedStoragePath(treeUri);
-        if (sharedPath == null) {
+        DocumentFile selectedRoot = DocumentFile.fromTreeUri(this, treeUri);
+        if (sharedPath == null || selectedRoot == null || !selectedRoot.canWrite()) {
             getSharedPreferences(TERMUX_PREFS, MODE_PRIVATE).edit()
                     .remove(PREF_TERMUX_TREE_URI).apply();
             requestTermuxBuildFolder(file);
