@@ -166,16 +166,17 @@ const modules: Module[] = [
   },
 
   {
-    id: 'compiler', name: 'AL Compiler', group: 'Language core', status: 'Prototype',
-    detail: 'Compile supported AL source into .room bytecode.',
+    id: 'compiler', name: 'AL Compiler', group: 'Language core', status: 'Available',
+    detail: 'Native C++ lexer, parser, semantic/type checker, IR and .room v10 bytecode compiler. The desktop CLI supports source-unit linking with alvm link.',
     entries: [
       { id: 'compile', title: 'Compile source', description: 'Compiler entry point proposal.', snippet: 'AL.compile("Main.al");' },
-      { id: 'diagnostics', title: 'Compiler diagnostics', description: 'Read compile errors and warnings.', snippet: 'ALCompiler.showDiagnostics();' }
+      { id: 'diagnostics', title: 'Compiler diagnostics', description: 'Read compile errors and warnings.', snippet: 'ALCompiler.showDiagnostics();' },
+      { id: 'link', title: 'Link AL source units', description: 'Compile several .al source files into one verified .room program.', snippet: 'alvm link Main.al MathModule.al StringModule.al -o build/Main.room' }
     ]
   },
   {
-    id: 'vm', name: 'AL Virtual Machine', group: 'Language core', status: 'Prototype',
-    detail: 'Load and execute compiled AL bytecode.',
+    id: 'vm', name: 'AL Virtual Machine', group: 'Language core', status: 'Available',
+    detail: 'Verified .room v10 execution through the C++ desktop VM and Rust CI Runtime.',
     entries: [
       { id: 'load', title: 'Load .room file', description: 'Load a compiled AL program.', snippet: 'ALVM.load("Main.room");' },
       { id: 'execute', title: 'Execute program', description: 'Start the loaded bytecode.', snippet: 'ALVM.execute();' }
@@ -183,12 +184,13 @@ const modules: Module[] = [
   },
   {
     id: 'standard', name: 'Standard Library', group: 'Core libraries', status: 'Partially implemented',
-    detail: 'AL.Math and AL.String have native compiler/runtime implementations. Collections, date/time, random and the remaining core modules are still planned.',
+    detail: 'AL.Core, AL.Math, AL.String, primitive-array AL.Collections and AL.System have native compiler/runtime implementations. See the AL native module API contract for exact signatures and limits.',
     entries: [
-      { id: 'math', title: 'Math utilities', description: 'Common numeric functions.', snippet: 'double root = AL.Math.sqrt(144.0);\nint rounded = AL.Math.round(4.6);\nint largest = AL.Math.max(10, 20);' },
-      { id: 'strings', title: 'String utilities', description: 'Text length, search and replacement.', snippet: 'int size = AL.String.length("Hello");\nstring upper = AL.String.upper("hello");\nboolean hasAL = AL.String.contains("AL language", "AL");' },
-      { id: 'collections', title: 'Collections', description: 'List and map data structures.', snippet: 'List numbers = List.create();\nnumbers.add(10);\nnumbers.add(20);' },
-      { id: 'date', title: 'Date and time', description: 'Date and clock helpers.', snippet: 'Date.today();\nTime.now();' }
+      { id: 'core', title: 'AL.Core utilities', description: 'Runtime information, scalar conversion and assertions.', snippet: 'string version = AL.Core.version();\nstring label = AL.Core.toString(42);\nAL.Core.assert(true, "valid");' },
+      { id: 'math', title: 'Math utilities', description: 'Numeric, trigonometric and rounding functions.', snippet: 'double root = AL.Math.sqrt(144.0);\nint rounded = AL.Math.round(4.6);\nint limited = AL.Math.clamp(14, 0, 10);\ndouble wave = AL.Math.sin(1.0);' },
+      { id: 'strings', title: 'String utilities', description: 'Byte length, search, trimming, replacement and repeat.', snippet: 'int size = AL.String.length("Hello");\nstring clean = AL.String.trim("  ALVM  ");\nstring upper = AL.String.upper("hello");\nstring repeated = AL.String.repeat("AL", 3);' },
+      { id: 'collections', title: 'Primitive array helpers', description: 'Append, search, copy and mutate existing primitive arrays.', snippet: 'int[] values = [10, 20];\nvalues = AL.Collections.append(values, 30);\nboolean found = AL.Collections.contains(values, 20);\nAL.Collections.set(values, 0, 5);' },
+      { id: 'system', title: 'Runtime system', description: 'Platform, process uptime and random integers.', snippet: 'string platform = AL.System.platform();\nint number = AL.System.randomInt(1, 10);' }
     ]
   },
   {
@@ -203,54 +205,54 @@ const modules: Module[] = [
     ]
   },
   {
-    id: 'graphics', name: 'Graphics Library', group: 'Creative tools', status: 'Planned',
-    detail: '2D shapes, colors, paths, canvas and image rendering.',
+    id: 'graphics', name: 'Graphics Library', group: 'Creative tools', status: 'Partially implemented',
+    detail: 'The native AL.Graphics alias currently exposes 2D primitives and sprite calls through the existing UiCall runtime. Full graphics and 3D APIs are not implemented.',
     entries: [
-      { id: 'canvas', title: 'Canvas', description: 'Create a drawing surface.', snippet: 'Graphics.canvas(800, 600);' },
-      { id: 'shapes', title: 'Shapes', description: 'Draw circles, rectangles and lines.', snippet: 'Graphics.circle(120, 120, 50, "purple");\nGraphics.rectangle(20, 20, 180, 90, "blue");' },
-      { id: 'image', title: 'Image renderer', description: 'Place an image in a scene.', snippet: 'Graphics.image("assets/photo.png", 40, 40);' }
+      { id: 'canvas', title: 'Canvas', description: 'Create a drawing surface.', snippet: 'AL.Graphics.rect("panel", 20, 20, 180, 90, 4294901760);' },
+      { id: 'shapes', title: 'Shapes', description: 'Draw circles, rectangles and lines.', snippet: 'AL.Graphics.circle("orb", 120, 120, 50, 4294901760);\nAL.Graphics.line("edge", 20, 20, 180, 90, 4278190335);' },
+      { id: 'image', title: 'Sprite renderer', description: 'Render an app-package asset with the native sprite call.', snippet: 'AL.Graphics.sprite("hero", "assets/hero.png", 40, 40, 64, 64);' }
     ]
   },
   {
-    id: 'filesystem', name: 'File System Library', group: 'System libraries', status: 'Planned',
-    detail: 'Project file reading, writing and folders with permission-aware access.',
+    id: 'filesystem', name: 'File System Library', group: 'System libraries', status: 'Partially implemented',
+    detail: 'Sandboxed relative-path text file read/write/append, exists, size and delete. This is not unrestricted filesystem access.',
     entries: [
-      { id: 'read', title: 'Read file', description: 'Read a permitted project file.', snippet: 'File.read("notes.txt");' },
-      { id: 'write', title: 'Write file', description: 'Save text to a project file.', snippet: 'File.write("notes.txt", "Hello AL");' },
-      { id: 'folders', title: 'Folders', description: 'Create and list project folders.', snippet: 'File.createFolder("assets");\nFile.list("assets");' }
+      { id: 'read', title: 'Read file', description: 'Read a permitted project file.', snippet: 'string text = AL.Files.readText("notes.txt");' },
+      { id: 'write', title: 'Write file', description: 'Save text to a project file.', snippet: 'AL.Files.writeText("notes.txt", "Hello AL");\nAL.Files.appendText("notes.txt", "!");' },
+      { id: 'folders', title: 'Folders', description: 'Create and list project folders.', snippet: 'boolean exists = AL.Files.exists("notes.txt");\nint bytes = AL.Files.size("notes.txt");' }
     ]
   },
   {
-    id: 'network', name: 'Networking Library', group: 'System libraries', status: 'Planned',
-    detail: 'HTTP requests, JSON, network status and safe async operations.',
+    id: 'network', name: 'Networking Library', group: 'System libraries', status: 'Partially implemented',
+    detail: 'DNS host resolution and bounded TCP connectivity probes are implemented. HTTP, HTTPS, TLS, JSON transport and async request APIs remain unavailable.',
     entries: [
-      { id: 'http', title: 'HTTP request', description: 'Request data from a web API.', snippet: 'Network.get("https://example.com/data");' },
-      { id: 'json', title: 'JSON tools', description: 'Parse and create JSON data.', snippet: 'JSON.parse(response);\nJSON.stringify(data);' }
+      { id: 'http', title: 'HTTP request', description: 'Request data from a web API.', snippet: 'string ip = AL.Network.resolve("example.com");' },
+      { id: 'json', title: 'JSON tools', description: 'Parse and create JSON data.', snippet: 'boolean reachable = AL.Network.canConnect("example.com", 443, 3000);' }
     ]
   },
   {
-    id: 'gui', name: 'GUI Framework', group: 'Creative tools', status: 'Planned',
-    detail: 'Desktop and app interfaces, layouts, controls and events.',
+    id: 'gui', name: 'GUI Framework', group: 'Creative tools', status: 'Partially implemented',
+    detail: 'Native window gating, screen/text/button state and callbacks are available through AL.UI aliases. Editable fields, layout trees and complete lifecycle APIs remain unfinished.',
     entries: [
-      { id: 'window', title: 'Window', description: 'Create an application window.', snippet: 'GUI.window("My App", 800, 600);' },
-      { id: 'button', title: 'Button', description: 'Add a clickable button.', snippet: 'GUI.button("Start");' },
-      { id: 'input', title: 'Text input', description: 'Add an input field.', snippet: 'GUI.textInput("Your name");' }
+      { id: 'window', title: 'Window', description: 'Create an application window.', snippet: 'AL.UI.screen("My App");' },
+      { id: 'button', title: 'Button', description: 'Add a clickable button.', snippet: 'AL.UI.button("start", "Start", "onStart");' },
+      { id: 'input', title: 'Text input', description: 'Add an input field.', snippet: 'AL.UI.text("status", "Ready");' }
     ]
   },
   {
-    id: 'game', name: 'Game Development Library', group: 'Creative tools', status: 'Planned',
-    detail: 'Graphics and game APIs are not implemented in the native ALVM runtime yet.',
+    id: 'game', name: 'Game Development Library', group: 'Creative tools', status: 'Partially implemented',
+    detail: 'A 2D game slice exists: game title, shapes/sprites, touch areas, frame callbacks, AABB collision and vertical gravity. No 3D engine or full physics system.',
     entries: [
-      { id: 'chess', title: 'Chess preview', description: 'Chess support is planned for a future native AL runtime module.', snippet: 'Chess.start();' },
-      { id: 'start', title: 'Start 2D game', description: 'Planned API. Not available in the current native ALVM runtime.', snippet: 'Game.start(360, 560);\nGame.background("#101827");' },
-      { id: 'shapes', title: 'Game shapes', description: 'Draw a player and game objects.', snippet: 'Game.rect("player", 40, 420, 40, 40, "#55d6a7");\nGame.circle("coin", 180, 180, 14, "#ffd166");' },
-      { id: 'touch', title: 'Touch controls', description: 'Add phone buttons and map them to object movement.', snippet: 'Game.button("left", "◀");\nGame.button("right", "▶");\nGame.control("left", "player", -1, 0);\nGame.control("right", "player", 1, 0);' },
-      { id: 'text', title: 'Game text', description: 'Show a title or score label.', snippet: 'Game.text("MY GAME", 12, 18, "#ffffff", 18);' }
+      { id: 'chess', title: 'Chess preview', description: 'Chess support is planned for a future native AL runtime module.', snippet: 'AL.Game.game("Touch Game");' },
+      { id: 'start', title: 'Start 2D game', description: 'Planned API. Not available in the current native ALVM runtime.', snippet: 'AL.Game.game("Touch Game");\nAL.UI.text("score", "0");' },
+      { id: 'shapes', title: 'Game shapes', description: 'Draw a player and game objects.', snippet: 'AL.Graphics.rect("player", 40, 420, 40, 40, 4294945191);\nAL.Graphics.circle("coin", 180, 180, 14, 4294959462);' },
+      { id: 'touch', title: 'Touch controls', description: 'Add phone buttons and map them to object movement.', snippet: 'AL.Game.touchArea("left", 0, 0, 80, 80, "moveLeft");\nAL.Game.frameLoop("update", 30);' },
+      { id: 'text', title: 'Game text', description: 'Show a title or score label.', snippet: 'AL.UI.text("title", "MY GAME");' }
     ]
   },
   {
     id: 'audio', name: 'AL.Audio', group: 'System libraries', status: 'Planned',
-    detail: 'Native audio playback, sound effects, volume control and audio resource management. These APIs remain planned until the AL runtime and Android host implement and test them.',
+    detail: 'Audio playback is not implemented yet. AL.Audio.isSupported() currently returns false in both runtimes; playback, decoding and mixing remain planned.',
     entries: [
       { id: 'play', title: 'Play audio', description: 'Play an audio asset from the application package.', snippet: 'Audio.play("assets/sound.ogg");' },
       { id: 'effect', title: 'Sound effect', description: 'Play a short sound effect.', snippet: 'Audio.playEffect("assets/click.wav");' },
@@ -259,22 +261,22 @@ const modules: Module[] = [
     ]
   },
   {
-    id: 'system', name: 'AL.System', group: 'System libraries', status: 'Planned',
-    detail: 'Platform information, app lifecycle, permissions and system capability access. Operations will be permission-scoped and implemented by the native runtime.',
+    id: 'system', name: 'AL.System', group: 'System libraries', status: 'Partially implemented',
+    detail: 'Platform name, process uptime and inclusive random integer generation are implemented. Android permissions and device capability APIs are not exposed.',
     entries: [
-      { id: 'platform', title: 'Platform information', description: 'Read the operating system and device platform.', snippet: 'System.platform();' },
-      { id: 'device', title: 'Device information', description: 'Read permitted device capability information.', snippet: 'System.deviceInfo();' },
-      { id: 'permission', title: 'Request permission', description: 'Request a capability from the Android host.', snippet: 'System.requestPermission("camera");' },
-      { id: 'exit', title: 'Exit application', description: 'Request a normal application exit.', snippet: 'System.exit();' }
+      { id: 'platform', title: 'Platform information', description: 'Read the operating system and device platform.', snippet: 'string platform = AL.System.platform();\nint uptime = AL.System.uptimeMillis();' },
+      { id: 'device', title: 'Device information', description: 'Read permitted device capability information.', snippet: 'int roll = AL.System.randomInt(1, 6);' },
+      { id: 'permission', title: 'Request permission', description: 'Request a capability from the Android host.', snippet: 'int fixed = AL.System.randomInt(5, 5);' },
+      { id: 'exit', title: 'Exit application', description: 'Request a normal application exit.', snippet: 'string runtime = AL.Core.version();' }
     ]
   },
   {
-    id: 'database', name: 'Database Library', group: 'Data libraries', status: 'Planned',
-    detail: 'Structured storage, tables, queries, indexes and persistence.',
+    id: 'database', name: 'Database Library', group: 'Data libraries', status: 'Partially implemented',
+    detail: 'Persistent file-backed string key/value storage is implemented. It is not SQLite, SQL, a relational schema or a transactional database.',
     entries: [
-      { id: 'open', title: 'Open database', description: 'Connect to a project database.', snippet: 'Database.open("project.db");' },
-      { id: 'table', title: 'Create table', description: 'Define a data table.', snippet: 'Database.table("students").create();' },
-      { id: 'query', title: 'Query data', description: 'Read matching records.', snippet: 'Database.query("SELECT * FROM students");' }
+      { id: 'open', title: 'Open database', description: 'Connect to a project database.', snippet: 'AL.Database.put("app", "theme", "dark");' },
+      { id: 'table', title: 'Create table', description: 'Define a data table.', snippet: 'string theme = AL.Database.get("app", "theme", "light");' },
+      { id: 'query', title: 'Query data', description: 'Read matching records.', snippet: 'boolean hasTheme = AL.Database.contains("app", "theme");' }
     ]
   }
 ];

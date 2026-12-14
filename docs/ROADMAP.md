@@ -32,7 +32,9 @@ This roadmap distinguishes the native AL language engine from the Android IDE sh
 - Integer, string and boolean scalar values; their primitive arrays support literals, indexing, mutation, length, foreach and sized allocation with default initialization.
 - Functions, recursion, global overloads, classes, fields, objects, constructors, inheritance, explicit base-constructor calls, instance method overloads and derived-to-base assignment.
 - Conditional and loop control flow, switch/case, break and continue.
-- Android ALVM Studio shell with bundled offline UI, local workspace picker and native C++ compiler/VM bridge.
+- Android ALVM Studio shell with bundled offline UI, local workspace picker and native C++ compiler/Rust CI Runtime bridge.
+- Native AL.Core, expanded AL.Math/AL.String, primitive-array AL.Collections, sandboxed AL.Files, AL.System, DNS/TCP AL.Network, file-backed AL.Database, and the existing AL.UI/AL.Graphics/AL.Game call surface through AL namespace aliases.
+- The desktop CLI alvm link source-unit linker compiles an ordered set of .al files into one verified .room v10 program; this is not yet an independently compiled module/ALPK dependency system.
 
 ## CI Runtime on Android
 
@@ -49,8 +51,8 @@ This roadmap distinguishes the native AL language engine from the Android IDE sh
 - OOP: virtual overriding/dynamic dispatch, interfaces, abstract classes, static members, access-control enforcement, object arrays and generic types.
 - Arrays/collections: multidimensional arrays, object arrays, resizable lists, maps, sets and generalized element types.
 - Runtime: exceptions, resource/finalization model, module loader, garbage collector and broader runtime type information.
-- Standard libraries: `AL.Math` and `AL.String` now have a tested native core slice. Resizable collections, file APIs, database APIs, networking and audio remain unimplemented. Android workspace file selection is an IDE feature, not the same as an AL File library.
-- UI/game: AL-native window and view toolkit, buttons, text fields, images, full multitouch/gesture system, sprite/assets renderer, rigid-body physics solver and audio. The existing bundled Chess/Game panels are Studio previews and are not native AL APIs.
+- Standard-library limits: AL.Collections currently operates on primitive arrays, not generic lists/maps/sets; AL.Files is sandboxed text-file I/O; AL.Database is a file-backed string key/value store, not SQL/SQLite; AL.Network provides DNS and TCP connect probes, not HTTP/TLS. Audio playback/decoding/mixing remains unimplemented (only AL.Audio.isSupported() returns false).
+- UI/game: the current native slice exposes screen/text/button state, 2D primitives/sprites, touch areas, a frame loop, AABB collision tests and vertical gravity integration through AL.UI, AL.Graphics and AL.Game aliases. A complete widget/layout system, editable text fields, robust multitouch/gesture support, 3D rendering, a full scene/asset pipeline, rigid-body physics and audio are not implemented.
 - Packaging: a defined `.AL` application container and compiler-driven packaging of AL projects into installable Android APKs. The current Android APK is the ALVM Studio IDE itself, not a user-created AL application.
 
 ## Recently implemented: compound assignment and increment/decrement\n\n- Added `+=`, `-=`, `*=`, `/=` for simple variables.\n- Added prefix and postfix `++` / `--` as statement forms.\n- The compiler lowers these constructs to existing AL arithmetic/load/store instructions; `.room` v10 and the Rust runtime ABI remain unchanged.\n- Array-element and object-field compound updates are explicitly rejected until their single-evaluation lowering is implemented.\n\n## Recently implemented: native sprites and vertical gravity step
@@ -70,9 +72,9 @@ This roadmap distinguishes the native AL language engine from the Android IDE sh
 3. **Runtime safety:** exception model, stack traces with source locations, heap/resource management and runtime type metadata.
 4. **Core standard library:** strings/math/collections first, then permission-scoped file APIs using explicit Android capability grants.
 5. **Application UI framework (Stage 15 initial slice implemented):** AL `change window` explicitly gates native window visibility; `UI.screen`, `UI.text`, `UI.button`, integer UI state and AL event callbacks render through native Java Android Views only after that statement runs. Still to build: editable text fields, custom layout trees, image widgets, full event/lifecycle system. Keep ALVM Studio itself offline; any network permission must belong to a generated app that explicitly requests it.
-6. **Graphics/game/audio:** 2D renderer, touch/keyboard input, frame loop, collision helpers and audio playback, each backed by working native implementations and tests.
-7. **Database and networking:** local database first; networking as an optional, permission-gated capability rather than a background dependency of the IDE.
-8. **Application packaging:** ALPK v1 is implemented for one main .room module, a manifest and optional assets (CLI); the IDE can export the single-module package. Multi-module linking, external libraries/dependencies and building generated AL applications into APKs remain planned.
+6. **Graphics/game/audio:** expand the current 2D renderer, touch/frame-loop and simple collision/gravity slice; add keyboard input, scene/assets management, 3D rendering and tested audio playback.
+7. **Database and networking:** replace the initial file-backed KV store with a transactional database if required; extend DNS/TCP probes to permission-gated HTTP/TLS. Do not make networking a background dependency of the IDE.
+8. **Application packaging:** ALPK v1 remains single-main-module. The CLI source linker can combine multiple .al files into one .room; next add independent module objects, import/export visibility, dependency metadata/resolution, cycle checks, incremental linking and multi-module ALPK packaging before generated AL applications can build APKs.
 
 ## Recently implemented: native touch, frame loop and basic collision slice
 
