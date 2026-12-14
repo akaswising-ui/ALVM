@@ -4,7 +4,7 @@ AL is an independent programming language with its own grammar, lexer, parser, s
 
 The consolidated status, dependencies and acceptance criteria for all remaining subsystems are tracked in [docs/MASTER_IMPLEMENTATION_PLAN.md](docs/MASTER_IMPLEMENTATION_PLAN.md). This is the master feature list; its status table distinguishes implemented, partial and planned work.
 
-The next planned stable release after the current 0.9.7 development line is **1.0.0**. Its requested modules, current implementation status and acceptance gates are tracked in [docs/V1.0.0_RELEASE_SCOPE.md](docs/V1.0.0_RELEASE_SCOPE.md). The scope document does not mark planned work as implemented.
+The next planned stable release after the current 0.10.01 Beta development line is **1.0.0**. Its requested modules, current implementation status and acceptance gates are tracked in [docs/V1.0.0_RELEASE_SCOPE.md](docs/V1.0.0_RELEASE_SCOPE.md). The scope document does not mark planned work as implemented.
 
 ## Language identity
 
@@ -45,6 +45,10 @@ The File Manager exposes **Convert to APK** for `.al` files. The exporter compil
 
 The in-app export is a buildable Android project ZIP, not an APK binary. It includes the Player Activity, compiled `.room v10`, this phone's `libalvm.so`, and a GitHub Actions workflow at `.github/workflows/build-apk.yml`. Open the project in Android Studio (JDK 17, Android SDK 35, Gradle 8.9) or push it to a GitHub repository and download the `AL-Android-Player-APK` Actions artifact. The export targets only the ABI of the device that generated it. The separate `.AL` runtime package format is not an APK. Multi-source module linking is not implemented, so separate `.al` files are managed independently rather than linked into one program.
 
+## On-device Android APK builds
+
+ALVM Studio can build a single-source AL Android Player debug APK on the same phone through Termux. ALVM itself compiles `.al` to `.room v10`; Termux provides the Android packaging stage with Gradle. Setup, permissions, limitations and the build flow are documented in [On-device APK Build](docs/ON_DEVICE_APK_BUILD.md).
+
 ## AL application language identity
 
 Every standalone Android app generated from an `.al` source displays **MADE WITH AL** as a persistent footer, including its program screen and startup/error shell. The generated app also exposes `com.alvm.language=AL` in Android manifest metadata and includes `assets/al-language.json` with the language name, `.al` source extension and .room v10 format information.
@@ -71,7 +75,7 @@ The generated APK is debug-signed and installable for testing. A Play Store rele
 
 GitHub Actions can build a source file already committed in this repository: open **Actions → ALVM Android APK → Run workflow**, select the `.al` repository path, app name, application ID and ABI, then download the `ALVM-Generated-Android-APK` artifact. The workflow builds from the committed source; it cannot read files that exist only in the phone's private workspace.
 
-The Android app itself does not embed the Android SDK, NDK or Gradle. On the phone, **Convert to APK** compiles the source and exports the standalone Player project ZIP; final APK assembly happens in Android Studio, on a configured computer, or through GitHub Actions. Multi-file module linking is not yet implemented, so the builder currently accepts one `.al` entry program.
+ALVM Studio does not bundle a private Android SDK, NDK or Gradle distribution inside its APK. On the phone, **Convert to APK → Build APK on this phone (Termux)** installs and invokes the Java/Android SDK/Gradle packaging environment in the user's Termux app. The current Player template already includes the phone's ABI-matched `libalvm.so`, so this APK packaging route does not rebuild native code and does not need the NDK. Desktop Android Studio and GitHub Actions builds remain available. Multi-file module linking is not yet implemented, so the builder currently accepts one `.al` entry program.
 
 ## Explicit AL native window gate
 

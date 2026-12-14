@@ -669,9 +669,41 @@ fn ui_elements_collide(left: &UiElement, right: &UiElement) -> bool {
 
 
 fn sandbox_root() -> RtResult<PathBuf> {
-    let root = match std::env::var_os("ALVM_DATA_DIR") { Some(value) => PathBuf::from(value), None => std::env::current_dir().map_err(|e| RuntimeError(format!("Cannot resolve AL working directory: {e}")))?.join(".alvm-data") };
-    fs::create_dir_all(&root).map_err(|e| RuntimeError(format!("Cannot create AL data sandbox: {e}")))?;
-    fs::canonicalize(&root).map_err(|e| RuntimeError(format!("Cannot resolve AL data sandbox: {e}")))
+    // Android/CI launchers may use a read-only working directory. Prefer an
+    // explicitly configured app-private directory, then the OS temp directory,
+    // and only then the working directory. Never assume current_dir is writable.
+    let mut candidates = Vec::<PathBuf>::new();
+    if let Some(value) = std::env::var_os("ALVM_DATA_DIR") {
+        if !value.is_empty() {
+            candidates.push(PathBuf::from(value));
+        }
+    }
+
+    let temp_root = std::env::temp_dir();
+    if !temp_root.as_os_str().is_empty() {
+        candidates.push(temp_root.join("alvm-data"));
+    }
+
+    if let Ok(working_dir) = std::env::current_dir() {
+        candidates.push(working_dir.join(".alvm-data"));
+    }
+
+    let mut failures = Vec::<String>::new();
+    for root in candidates {
+        match fs::create_dir_all(&root) {
+            Ok(()) => match fs::canonicalize(&root) {
+                Ok(canonical) if canonical.is_dir() => return Ok(canonical),
+                Ok(_) => failures.push(format!("{} is not a directory", root.display())),
+                Err(error) => failures.push(format!("{}: {error}", root.display())),
+            },
+            Err(error) => failures.push(format!("{}: {error}", root.display())),
+        }
+    }
+
+    error(format!(
+        "Cannot create AL data sandbox: no writable location is available ({})",
+        failures.join("; ")
+    ))
 }
 fn safe_relative_path(value: &str) -> bool {
     !value.is_empty() && value.len() <= 240 && !value.starts_with('/') && !value.contains('\\')

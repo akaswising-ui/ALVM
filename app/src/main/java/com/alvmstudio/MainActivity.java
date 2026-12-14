@@ -4,15 +4,22 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.ProgressDialog;
+import android.app.PendingIntent;
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
+import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -45,10 +52,13 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.zip.ZipEntry;
@@ -63,8 +73,16 @@ public class MainActivity extends Activity {
     private static final int REQUEST_RUNTIME_UPDATE = 16;
     private static final int REQUEST_EXPORT_AL_PACKAGE = 17;
     private static final int REQUEST_EXPORT_ANDROID_PROJECT = 18;
+    private static final int REQUEST_TERMUX_BUILD_TREE = 19;
+    private static final int REQUEST_EXPORT_WEBSITE = 20;
     private static final String PREFS = "alvm_workspace";
     private static final String PREF_TREE_URI = "workspace_tree_uri";
+    private static final String TERMUX_PREFS = "alvm_termux";
+    private static final String PREF_TERMUX_TREE_URI = "termux_build_tree_uri";
+    private static final String TERMUX_PACKAGE = "com.termux";
+    private static final String TERMUX_PERMISSION = "com.termux.permission.RUN_COMMAND";
+    private static final String TERMUX_RUN_COMMAND = "com.termux.RUN_COMMAND";
+    private static final String TERMUX_RUN_COMMAND_SERVICE = "com.termux.app.RunCommandService";
 
     static {
         System.loadLibrary("alvm");
@@ -94,8 +112,19 @@ public class MainActivity extends Activity {
     private String pendingSource = "";
     private boolean compiled = false;
     private Dialog nativeUiDialog;
+    private Game2DView nativeGameView;
+    private TextView nativeUiHeading;
+    private final Map<String, TextView> nativeUiTextViews = new HashMap<>();
+    private final Map<String, Button> nativeUiButtons = new HashMap<>();
+    private String nativeUiStructureSignature = "";
     private byte[] pendingAlPackage;
+    private String pendingWebsiteHtml;
+    private String pendingWebsiteFileName = "website.html";
     private byte[] pendingAndroidProject;
+    private boolean buildDirectlyWithTermux = false;
+    private DocumentFile pendingTermuxSourceDocument;
+    private BroadcastReceiver termuxBuildResultReceiver;
+    private boolean termuxBuildReceiverRegistered = false;
     private final Handler gameLoopHandler = new Handler(Looper.getMainLooper());
     private Runnable gameLoopRunnable;
     private String gameLoopCallback = "";
@@ -124,6 +153,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.rgb(16, 22, 34));
         getWindow().setNavigationBarColor(Color.rgb(9, 13, 21));
         initWorkspaceFolders();
+        registerTermuxBuildResultReceiver();
 
         assetLoader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
@@ -379,6 +409,38 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void beginWebsiteExport(String html, String requestedName) {
+        if (html == null || html.trim().isEmpty()) {
+            showOutputInWeb("✕ Website export failed: the generated HTML is empty.", "ERROR");
+            return;
+        }
+        if (html.length() > 12 * 1024 * 1024) {
+            showOutputInWeb("✕ Website export failed: the HTML file is larger than the 12 MB safety limit.", "ERROR");
+            return;
+        }
+
+        String safeName = requestedName == null ? "website" : requestedName.trim();
+        safeName = safeName.replaceAll("[^A-Za-z0-9._-]", "_");
+        safeName = safeName.replaceAll("(?i)\\.html?$", "");
+        safeName = safeName.replaceAll("[. ]+$", "");
+        if (safeName.isEmpty()) safeName = "website";
+        if (safeName.length() > 72) safeName = safeName.substring(0, 72);
+        pendingWebsiteHtml = html;
+        pendingWebsiteFileName = safeName + ".html";
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/html");
+        intent.putExtra(Intent.EXTRA_TITLE, pendingWebsiteFileName);
+        try {
+            showOutputInWeb("Choose Downloads or another folder to save " + pendingWebsiteFileName + ".", "READY");
+            startActivityForResult(intent, REQUEST_EXPORT_WEBSITE);
+        } catch (Exception error) {
+            pendingWebsiteHtml = null;
+            showOutputInWeb("✕ Could not open Android's save dialog: " + error.getMessage(), "ERROR");
+        }
+    }
+
     private void clearNativeProgramUi() {
         lastRuntimeUiJson = "{\"title\":\"AL Application\",\"visible\":false,\"elements\":[]}";
         runOnUiThread(() -> {
@@ -405,6 +467,11 @@ public class MainActivity extends Activity {
     }
 
     private String runCiRuntime(String entryName, String eventValue, boolean renderNativeUi) {
+        return runCiRuntime(entryName, eventValue, renderNativeUi, false);
+    }
+
+    private String runCiRuntime(String entryName, String eventValue,
+                                boolean renderNativeUi, boolean keepExistingNativeUi) {
         if (ciRuntime == null) ciRuntime = new CiRuntimeHost(this);
         JSONObject result = ciRuntime.run(roomPath(), entryName, eventValue);
         lastRuntimeVersion = result.optString("runtimeVersion", lastRuntimeVersion);
@@ -414,7 +481,8 @@ public class MainActivity extends Activity {
                 ? "{\"title\":\"AL Application\",\"visible\":false,\"elements\":[]}"
                 : ui.toString();
         if (renderNativeUi && runtimeOk) publishNativeUi();
-        else hideNativeProgramUi();
+        else if (!keepExistingNativeUi && renderNativeUi) hideNativeProgramUi();
+        else if (!keepExistingNativeUi && !renderNativeUi) hideNativeProgramUi();
         if (!runtimeOk) {
             return "✕ " + result.optString("error", "CI Runtime execution failed.");
         }
@@ -526,7 +594,7 @@ public class MainActivity extends Activity {
         buildFolder = null;
     }
 
-    private DocumentFile findOrCreateDirectory(DocumentFile parent, String name) {
+    private DocumentFile findOrCreateBuildDirectory(DocumentFile parent, String name) {
         if (parent == null) return null;
         DocumentFile directory = parent.findFile(name);
         if (directory == null) directory = parent.createDirectory(name);
@@ -726,13 +794,389 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void registerTermuxBuildResultReceiver() {
+        termuxBuildResultReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                consumeTermuxBuildResult();
+            }
+        };
+        IntentFilter filter = new IntentFilter(TermuxBuildResultService.ACTION_BUILD_FINISHED);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(termuxBuildResultReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(termuxBuildResultReceiver, filter);
+        }
+        termuxBuildReceiverRegistered = true;
+    }
+
+    private boolean isTermuxInstalled() {
+        try {
+            getPackageManager().getPackageInfo(TERMUX_PACKAGE, 0);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean hasTermuxRunPermission() {
+        return Build.VERSION.SDK_INT < 23
+                || checkSelfPermission(TERMUX_PERMISSION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean isTermuxVersionSupported() {
+        try {
+            String version = getPackageManager().getPackageInfo(TERMUX_PACKAGE, 0).versionName;
+            if (version == null) return false;
+            String[] parts = version.split("[^0-9]+");
+            int major = parts.length > 0 && !parts[0].isEmpty() ? Integer.parseInt(parts[0]) : 0;
+            int minor = parts.length > 1 && !parts[1].isEmpty() ? Integer.parseInt(parts[1]) : 0;
+            return major > 0 || minor >= 109;
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    private void showTermuxSetupGuidance(String reason) {
+        String message = (reason == null || reason.trim().isEmpty() ? "" : reason + "\n\n")
+                + "1. Install the current Termux app from its official F-Droid or GitHub release.\n"
+                + "2. Open Termux and run:\n"
+                + "termux-setup-storage\n"
+                + "Allow Termux shared storage in Android Settings > Apps > Termux > Permissions > Files and media; on Android 11+ enable All files access if required.\n"
+                + "mkdir -p ~/.termux\n"
+                + "if grep -q '^allow-external-apps=' ~/.termux/termux.properties; then sed -i 's/^allow-external-apps=.*/allow-external-apps=true/' ~/.termux/termux.properties; else echo 'allow-external-apps=true' >> ~/.termux/termux.properties; fi\n"
+                + "termux-reload-settings\n\n"
+                + "3. Open Android Settings > Apps > ALVM Studio > Permissions > Additional permissions, "
+                + "then allow 'Run commands in Termux environment'.\n"
+                + "4. Return to ALVM Studio and choose PREPARE TERMUX BUILD TOOLS.\n"
+                + "5. If Android kills a long build, set Termux battery usage to Unrestricted / Don't optimise in Android Settings.\n\n"
+                + "Security: allow-external-apps lets approved apps run commands inside Termux. Grant ALVM Studio "
+                + "the Termux permission only when you trust this installation.";
+        new AlertDialog.Builder(this)
+                .setTitle("Termux setup required")
+                .setMessage(message)
+                .setPositiveButton("OPEN TERMUX", (dialog, which) -> {
+                    Intent launch = getPackageManager().getLaunchIntentForPackage(TERMUX_PACKAGE);
+                    if (launch != null) startActivity(launch);
+                    else openTermuxDownloadPage();
+                })
+                .setNeutralButton("ALVM APP PERMISSIONS", (dialog, which) -> {
+                    Intent settings = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + getPackageName()));
+                    startActivity(settings);
+                })
+                .setNegativeButton("CANCEL", null)
+                .show();
+    }
+
+    private void openTermuxDownloadPage() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://github.com/termux/termux-app/releases")));
+        } catch (Exception error) {
+            showOutputInWeb("Open the official Termux releases page in your browser.", "READY");
+        }
+    }
+
+    private boolean ensureTermuxAccess() {
+        if (!isTermuxInstalled()) {
+            showTermuxSetupGuidance("Termux is not installed.");
+            return false;
+        }
+        if (!isTermuxVersionSupported()) {
+            showTermuxSetupGuidance("Termux 0.109 or newer is required for reliable build-result callbacks. Update Termux first.");
+            return false;
+        }
+        if (!hasTermuxRunPermission()) {
+            showTermuxSetupGuidance("ALVM Studio has not been granted the Termux Run Command permission.");
+            return false;
+        }
+        return true;
+    }
+
+    private void runTermuxToolchainSetup() {
+        if (!ensureTermuxAccess()) return;
+        try (InputStream input = getAssets().open("alvm-termux-setup.sh")) {
+            String script = new String(readAll(input), StandardCharsets.UTF_8);
+            Intent command = new Intent(TERMUX_RUN_COMMAND);
+            command.setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE);
+            command.setAction(TERMUX_RUN_COMMAND);
+            command.putExtra("com.termux.RUN_COMMAND_PATH", "$PREFIX/bin/bash");
+            command.putExtra("com.termux.RUN_COMMAND_ARGUMENTS", new String[]{"-s"});
+            command.putExtra("com.termux.RUN_COMMAND_WORKDIR", "$HOME");
+            command.putExtra("com.termux.RUN_COMMAND_BACKGROUND", false);
+            command.putExtra("com.termux.RUN_COMMAND_STDIN", script);
+            command.putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "ALVM Android build tools setup");
+            command.putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION",
+                    "Installs the Java and Android SDK packaging toolchain required by ALVM Studio.");
+            startService(command);
+            showOutputInWeb("✓ Termux setup command sent. Complete the tool installation in the Termux session, then return to ALVM Studio.", "BUILDING");
+        } catch (Exception error) {
+            showOutputInWeb("✕ Could not start Termux setup: " + error.getMessage(), "ERROR");
+        }
+    }
+
+    private void startOnDeviceApkBuild(DocumentFile file) {
+        if (file == null || file.getName() == null) return;
+        if (!ensureTermuxAccess()) return;
+
+        String savedTree = getSharedPreferences(TERMUX_PREFS, MODE_PRIVATE)
+                .getString(PREF_TERMUX_TREE_URI, "");
+        if (savedTree.isEmpty()) {
+            requestTermuxBuildFolder(file);
+            return;
+        }
+        Uri treeUri = Uri.parse(savedTree);
+        String sharedPath = primarySharedStoragePath(treeUri);
+        DocumentFile selectedRoot = DocumentFile.fromTreeUri(this, treeUri);
+        if (sharedPath == null || selectedRoot == null || !selectedRoot.canWrite()) {
+            getSharedPreferences(TERMUX_PREFS, MODE_PRIVATE).edit()
+                    .remove(PREF_TERMUX_TREE_URI).apply();
+            requestTermuxBuildFolder(file);
+            return;
+        }
+        buildDirectlyWithTermux = true;
+        exportWorkspaceAndroidProject(file);
+    }
+
+    private void requestTermuxBuildFolder(DocumentFile file) {
+        pendingTermuxSourceDocument = file;
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {
+            startActivityForResult(picker, REQUEST_TERMUX_BUILD_TREE);
+        } catch (Exception error) {
+            pendingTermuxSourceDocument = null;
+            showOutputInWeb("✕ Could not open the shared-storage folder picker: " + error.getMessage(), "ERROR");
+        }
+    }
+
+    private String primarySharedStoragePath(Uri treeUri) {
+        try {
+            if (treeUri == null || !"com.android.externalstorage.documents".equals(treeUri.getAuthority())) {
+                return null;
+            }
+            String documentId = DocumentsContract.getTreeDocumentId(treeUri);
+            if (documentId == null || !documentId.startsWith("primary:")) return null;
+            String relative = documentId.substring("primary:".length()).replace('\\', '/');
+            String[] segments = relative.split("/");
+            for (String segment : segments) {
+                if ("..".equals(segment) || ".".equals(segment)) return null;
+            }
+            String root = Environment.getExternalStorageDirectory().getAbsolutePath();
+            return relative.isEmpty() ? root : new File(root, relative).getAbsolutePath();
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    private DocumentFile findOrCreateDirectory(DocumentFile parent, String name) {
+        if (parent == null || !parent.isDirectory()) {
+            throw new IllegalStateException("The selected output folder is unavailable.");
+        }
+        DocumentFile child = parent.findFile(name);
+        if (child != null && child.isDirectory()) return child;
+        if (child != null && !child.delete()) {
+            throw new IllegalStateException("Could not replace a file named " + name + ".");
+        }
+        DocumentFile created = parent.createDirectory(name);
+        if (created == null) throw new IllegalStateException("Could not create folder " + name + ".");
+        return created;
+    }
+
+    private DocumentFile writeTermuxBuildFile(DocumentFile folder, String name,
+                                               String mimeType, byte[] bytes) throws Exception {
+        DocumentFile existing = folder.findFile(name);
+        if (existing != null && !existing.delete()) {
+            throw new IllegalStateException("Could not replace " + name + ".");
+        }
+        DocumentFile created = folder.createFile(mimeType, name);
+        if (created == null) throw new IllegalStateException("Could not create " + name + ".");
+        try (OutputStream output = getContentResolver().openOutputStream(created.getUri(), "wt")) {
+            if (output == null) throw new IllegalStateException("Could not write " + name + ".");
+            output.write(bytes);
+            output.flush();
+        }
+        return created;
+    }
+
+    private String sha256Hex(byte[] bytes) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+        StringBuilder result = new StringBuilder(digest.length * 2);
+        for (byte value : digest) result.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
+        return result.toString();
+    }
+
+    private String safeBuildName(String value) {
+        String result = value == null ? "" : value.replaceFirst("(?i)\\.al$", "")
+                .replaceAll("[^A-Za-z0-9._-]", "_");
+        if (result.isEmpty() || ".".equals(result) || "..".equals(result)) return "ALVMApp";
+        if (result.length() > 64) result = result.substring(0, 64);
+        return result;
+    }
+
+    private void saveAndroidProjectAndLaunchTermux(byte[] projectBytes, String sourceName, String abi) {
+        try {
+            String savedTree = getSharedPreferences(TERMUX_PREFS, MODE_PRIVATE)
+                    .getString(PREF_TERMUX_TREE_URI, "");
+            if (savedTree.isEmpty()) throw new IllegalStateException("Select a shared-storage output folder first.");
+            Uri treeUri = Uri.parse(savedTree);
+            String sharedPath = primarySharedStoragePath(treeUri);
+            if (sharedPath == null) throw new IllegalStateException("The Termux shared-storage folder permission expired. Choose the output folder again.");
+            DocumentFile root = DocumentFile.fromTreeUri(this, treeUri);
+            if (root == null || !root.canWrite()) throw new IllegalStateException("Cannot write to the selected shared-storage folder.");
+
+            DocumentFile buildFolder = findOrCreateBuildDirectory(root, "ALVMBuild");
+            findOrCreateBuildDirectory(buildFolder, "output");
+            String baseName = safeBuildName(sourceName);
+            String zipName = baseName + "-Android-Project.zip";
+            String apkName = baseName + "-debug.apk";
+
+            writeTermuxBuildFile(buildFolder, zipName, "application/zip", projectBytes);
+
+            String buildPath = new File(sharedPath, "ALVMBuild").getAbsolutePath();
+            String outputPath = new File(buildPath, "output").getAbsolutePath();
+            String zipPath = new File(buildPath, zipName).getAbsolutePath();
+
+            String projectSha256 = sha256Hex(projectBytes);
+            startTermuxGradleBuild(zipPath, outputPath, apkName, projectSha256);
+            showOutputInWeb("✓ AL source compiled to .room v10 for " + abi
+                    + ". Termux is assembling the Android APK. The output will be saved to "
+                    + outputPath + "/" + apkName + ".", "BUILDING");
+        } catch (Exception error) {
+            showOutputInWeb("✕ Could not prepare the on-device APK build: " + error.getMessage(), "BUILD ERROR");
+        }
+    }
+
+    private void startTermuxGradleBuild(String zipPath, String outputPath,
+                                        String apkName, String projectSha256) {
+        int requestCode = (int) (System.nanoTime() & 0x7fffffffL);
+        Intent resultIntent = new Intent(this, TermuxBuildResultService.class);
+        resultIntent.setData(Uri.parse("alvm://termux-build/" + requestCode));
+        resultIntent.putExtra(TermuxBuildResultService.EXTRA_APK_NAME, apkName);
+        int pendingFlags = PendingIntent.FLAG_ONE_SHOT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) pendingFlags |= PendingIntent.FLAG_MUTABLE;
+        PendingIntent resultPendingIntent = PendingIntent.getService(
+                this, requestCode, resultIntent, pendingFlags);
+
+        try (InputStream input = getAssets().open("alvm-termux-build.sh")) {
+            String script = new String(readAll(input), StandardCharsets.UTF_8);
+            Intent command = new Intent(TERMUX_RUN_COMMAND);
+            command.setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE);
+            command.setAction(TERMUX_RUN_COMMAND);
+            command.putExtra("com.termux.RUN_COMMAND_PATH", "$PREFIX/bin/bash");
+            command.putExtra("com.termux.RUN_COMMAND_ARGUMENTS",
+                    new String[]{"-s", zipPath, outputPath, apkName, projectSha256});
+            command.putExtra("com.termux.RUN_COMMAND_WORKDIR", "$HOME");
+            command.putExtra("com.termux.RUN_COMMAND_BACKGROUND", true);
+            command.putExtra("com.termux.RUN_COMMAND_STDIN", script);
+            command.putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", resultPendingIntent);
+            command.putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "Build " + apkName);
+            command.putExtra("com.termux.RUN_COMMAND_COMMAND_DESCRIPTION",
+                    "Compiles the AL Android Player project with Gradle 8.9 on this phone.");
+            startService(command);
+        } catch (Exception error) {
+            throw new IllegalStateException("Termux could not start the Gradle build. "
+                    + "Check Run Command permission and allow-external-apps in Termux. " + error.getMessage(), error);
+        }
+    }
+
+    private void consumeTermuxBuildResult() {
+        android.content.SharedPreferences preferences =
+                getSharedPreferences(TermuxBuildResultService.PREFS, MODE_PRIVATE);
+        if (!preferences.getBoolean("result_pending", false)) return;
+
+        int exitCode = preferences.getInt("exit_code", -1);
+        int termuxError = preferences.getInt("termux_error", Activity.RESULT_CANCELED);
+        String stdout = preferences.getString("stdout", "");
+        String stderr = preferences.getString("stderr", "");
+        String errorMessage = preferences.getString("error_message", "");
+        String apkName = preferences.getString("apk_name", "");
+        preferences.edit().putBoolean("result_pending", false).apply();
+
+        boolean success = exitCode == 0 && termuxError == Activity.RESULT_OK;
+        if (success) {
+            String outputPath = "ALVMBuild/output/" + apkName;
+            showOutputInWeb("✓ Android APK build completed.\nSaved: " + outputPath
+                    + (stdout.isEmpty() ? "" : "\n\n" + stdout), "SUCCESS");
+            new AlertDialog.Builder(this)
+                    .setTitle("APK build completed")
+                    .setMessage("Installable debug APK created.\n\nLocation: "
+                            + outputPath + (stderr.isEmpty() ? "" : "\n\nBuild warnings:\n" + stderr))
+                    .setPositiveButton("INSTALL APK", (dialog, which) -> installTermuxBuiltApk(apkName))
+                    .setNegativeButton("CLOSE", null)
+                    .show();
+        } else {
+            String detail = (errorMessage.isEmpty() ? "" : errorMessage + "\n")
+                    + (stderr.isEmpty() ? "" : stderr + "\n")
+                    + (stdout.isEmpty() ? "" : stdout);
+            if (detail.trim().isEmpty()) detail = "Termux exit code: " + exitCode;
+            showOutputInWeb("✕ On-device APK build failed.\n" + detail, "BUILD ERROR");
+            new AlertDialog.Builder(this)
+                    .setTitle("APK build failed")
+                    .setMessage(detail + "\n\nOpen Termux and run PREPARE TERMUX BUILD TOOLS, then retry.")
+                    .setPositiveButton("OPEN TERMUX", (dialog, which) -> {
+                        Intent launch = getPackageManager().getLaunchIntentForPackage(TERMUX_PACKAGE);
+                        if (launch != null) startActivity(launch);
+                    })
+                    .setNegativeButton("CLOSE", null)
+                    .show();
+        }
+    }
+
+    private void installTermuxBuiltApk(String apkName) {
+        try {
+            String tree = getSharedPreferences(TERMUX_PREFS, MODE_PRIVATE)
+                    .getString(PREF_TERMUX_TREE_URI, "");
+            if (tree.isEmpty()) throw new IllegalStateException("Build folder permission is missing. Build the APK again.");
+            DocumentFile root = DocumentFile.fromTreeUri(this, Uri.parse(tree));
+            DocumentFile build = root == null ? null : root.findFile("ALVMBuild");
+            DocumentFile output = build == null ? null : build.findFile("output");
+            DocumentFile apk = output == null ? null : output.findFile(apkName);
+            if (apk == null || !apk.isFile()) throw new IllegalStateException("The built APK was not found in ALVMBuild/output.");
+
+            if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                new AlertDialog.Builder(this)
+                        .setTitle("Allow APK installation")
+                        .setMessage("Android requires permission before ALVM Studio can open an APK installer. Allow 'Install unknown apps' for ALVM Studio, return here, then choose INSTALL APK again.")
+                        .setPositiveButton("OPEN SETTINGS", (dialog, which) -> {
+                            Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:" + getPackageName()));
+                            startActivity(settings);
+                        })
+                        .setNegativeButton("CANCEL", null)
+                        .show();
+                return;
+            }
+
+            Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+            install.setData(apk.getUri());
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            install.putExtra(Intent.EXTRA_RETURN_RESULT, true);
+            startActivity(install);
+        } catch (Exception error) {
+            showOutputInWeb("✕ Could not open APK installer: " + error.getMessage(), "ERROR");
+        }
+    }
+
     private void showApkConversionDialog(DocumentFile file) {
         if (file == null || file.getName() == null) return;
+        String[] actions = {
+                "BUILD APK ON THIS PHONE (TERMUX)",
+                "PREPARE TERMUX BUILD TOOLS",
+                "EXPORT ANDROID PROJECT ZIP",
+                "CANCEL"
+        };
         new AlertDialog.Builder(this)
-                .setTitle("Generate Android application")
-                .setMessage("ALVM will compile this .al file to verified .room v10 bytecode and create a standalone Android Gradle project. The project includes a Player Activity, the Rust CI Runtime native library for this phone's CPU ABI, your compiled program, and a GitHub Actions APK workflow.\n\nThis saves a project ZIP, not an APK binary. Open it in Android Studio and build the debug APK, or push the extracted project to GitHub and download the AL-Android-Player-APK artifact from Actions. ALVM Studio does not bundle the Android SDK or Gradle build engine. A Play Store release APK must be signed with your own release key.")
-                .setPositiveButton("GENERATE ANDROID PROJECT", (dialog, which) -> exportWorkspaceAndroidProject(file))
-                .setNegativeButton("CANCEL", null)
+                .setTitle("Build Android application")
+                .setMessage("ALVM compiles your .al source into verified .room v10 bytecode. The on-device option uses Termux only for Android packaging with Gradle; the AL source and ALVM compiler remain unchanged. The first setup downloads Java, Android SDK Platform 35 and Gradle. This produces an installable debug APK, not a Play Store release.")
+                .setItems(actions, (dialog, which) -> {
+                    if (which == 0) startOnDeviceApkBuild(file);
+                    else if (which == 1) runTermuxToolchainSetup();
+                    else if (which == 2) exportWorkspaceAndroidProject(file);
+                })
                 .show();
     }
 
@@ -831,6 +1275,12 @@ public class MainActivity extends Activity {
             }
 
             pendingAndroidProject = projectBytes.toByteArray();
+            if (buildDirectlyWithTermux) {
+                pendingAndroidProject = null;
+                buildDirectlyWithTermux = false;
+                saveAndroidProjectAndLaunchTermux(projectBytes.toByteArray(), file.getName(), abi);
+                return;
+            }
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("application/zip");
@@ -839,6 +1289,7 @@ public class MainActivity extends Activity {
             startActivityForResult(intent, REQUEST_EXPORT_ANDROID_PROJECT);
         } catch (Exception error) {
             pendingAndroidProject = null;
+            buildDirectlyWithTermux = false;
             showOutputInWeb("✕ Android project generation failed: " + error.getMessage(), "BUILD ERROR");
         } finally {
             if (temporaryCompileDirectory != null) {
@@ -1355,16 +1806,79 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> showNativeUi(json));
     }
 
+    private String nativeUiStructureSignature(JSONArray elements, boolean visible) {
+        StringBuilder signature = new StringBuilder(visible ? "visible" : "hidden");
+        for (int index = 0; index < elements.length(); index++) {
+            JSONObject item = elements.optJSONObject(index);
+            if (item == null) continue;
+            signature.append('|')
+                    .append(item.optString("kind", "")).append(':')
+                    .append(item.optString("id", "")).append(':')
+                    .append(item.optString("callback", ""));
+        }
+        return signature.toString();
+    }
+
+    private void refreshNativeUiFrame() {
+        final String json = lastRuntimeUiJson;
+        if (json == null || json.trim().isEmpty()) return;
+        runOnUiThread(() -> {
+            try {
+                JSONObject root = new JSONObject(json);
+                JSONArray elements = root.optJSONArray("elements");
+                if (elements == null) elements = new JSONArray();
+                boolean visible = root.optBoolean("visible", false);
+                String signature = nativeUiStructureSignature(elements, visible);
+                if (!visible || nativeUiDialog == null || !nativeUiDialog.isShowing()
+                        || !signature.equals(nativeUiStructureSignature)) {
+                    showNativeUi(json);
+                    return;
+                }
+
+                if (nativeUiHeading != null) {
+                    nativeUiHeading.setText(root.optString("title", "AL Application"));
+                }
+                if (nativeGameView != null) nativeGameView.setElements(elements);
+
+                for (int index = 0; index < elements.length(); index++) {
+                    JSONObject item = elements.optJSONObject(index);
+                    if (item == null) continue;
+                    String id = item.optString("id", "");
+                    String kind = item.optString("kind", "");
+                    if ("text".equals(kind)) {
+                        TextView label = nativeUiTextViews.get(id);
+                        if (label != null) label.setText(item.optString("text", ""));
+                    } else if ("button".equals(kind)) {
+                        Button button = nativeUiButtons.get(id);
+                        if (button != null) button.setText(item.optString("text", ""));
+                    }
+                }
+            } catch (Exception error) {
+                showOutputInWeb("Could not refresh AL game frame: " + error.getMessage(), "ERROR");
+            }
+        });
+    }
+
     private void showNativeUi(String json) {
         try {
             JSONObject root = new JSONObject(json);
             if (!root.optBoolean("visible", false)) {
                 if (nativeUiDialog != null && nativeUiDialog.isShowing()) nativeUiDialog.dismiss();
                 nativeUiDialog = null;
+                nativeGameView = null;
+                nativeUiHeading = null;
+                nativeUiTextViews.clear();
+                nativeUiButtons.clear();
+                nativeUiStructureSignature = "";
                 return;
             }
             JSONArray elements = root.optJSONArray("elements");
             if (elements == null) elements = new JSONArray();
+            nativeGameView = null;
+            nativeUiHeading = null;
+            nativeUiTextViews.clear();
+            nativeUiButtons.clear();
+            nativeUiStructureSignature = nativeUiStructureSignature(elements, true);
             LinearLayout content = new LinearLayout(this);
             content.setOrientation(LinearLayout.VERTICAL);
             content.setPadding(dp(18), dp(16), dp(18), dp(18));
@@ -1375,6 +1889,7 @@ public class MainActivity extends Activity {
             buttonGrid.setUseDefaultMargins(true);
 
             TextView heading = new TextView(this);
+            nativeUiHeading = heading;
             heading.setText(root.optString("title", "AL Application"));
             heading.setTextColor(Color.WHITE);
             heading.setTextSize(21);
@@ -1389,16 +1904,19 @@ public class MainActivity extends Activity {
                 if (item != null) {
                     String kind = item.optString("kind", "");
                     if ("rect".equals(kind) || "circle".equals(kind) || "line".equals(kind)
-                            || "drawText".equals(kind) || "sprite".equals(kind)) {
+                            || "drawText".equals(kind) || "sprite".equals(kind)
+                            || "touchArea".equals(kind)) {
                         hasGameCanvas = true;
                         break;
                     }
                 }
             }
             if (hasGameCanvas) {
-                Game2DView gameView = new Game2DView(this, elements, (callback, id, x, y) -> {
+                nativeGameView = new Game2DView(this, elements, (callback, id, x, y) -> {
                     try {
-                        String result = runCiRuntime(callback, "@touch|" + id + "|" + x + "|" + y);
+                        String result = runCiRuntime(
+                                callback, "@touch|" + id + "|" + x + "|" + y, false, true);
+                        refreshNativeUiFrame();
                         if (result != null && result.trim().length() > 0) {
                             showOutputInWeb(result, result.toLowerCase().contains("error")
                                     ? "RUNTIME ERROR" : "SUCCESS");
@@ -1410,7 +1928,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams gameParams = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(480));
                 gameParams.bottomMargin = dp(12);
-                content.addView(gameView, gameParams);
+                content.addView(nativeGameView, gameParams);
             }
 
             for (int index = 0; index < elements.length(); index++) {
@@ -1425,6 +1943,7 @@ public class MainActivity extends Activity {
                 } else if ("text".equals(kind)) {
                     TextView label = new TextView(this);
                     label.setTag(id);
+                    nativeUiTextViews.put(id, label);
                     label.setText(text);
                     label.setTextColor(Color.rgb(235, 241, 251));
                     label.setTextSize(25);
@@ -1451,14 +1970,15 @@ public class MainActivity extends Activity {
                     params.setMargins(dp(4), dp(4), dp(4), dp(4));
                     params.setGravity(Gravity.FILL);
                     buttonGrid.addView(button, params);
+                    nativeUiButtons.put(id, button);
                     button.setOnClickListener(view -> {
                         try {
-                            String result = runCiRuntime(callback, id);
+                            String result = runCiRuntime(callback, id, false, true);
+                            refreshNativeUiFrame();
                             if (result != null && result.trim().length() > 0) {
                                 showOutputInWeb(result, result.toLowerCase().contains("error")
                                         ? "RUNTIME ERROR" : "SUCCESS");
                             }
-                            if (!lastRuntimeUiJson.isEmpty()) showNativeUi(lastRuntimeUiJson);
                         } catch (Exception error) {
                             showOutputInWeb("AL UI event error: " + error.getMessage(), "RUNTIME ERROR");
                         }
@@ -1516,7 +2036,8 @@ public class MainActivity extends Activity {
                         || !nativeUiDialog.isShowing() || !callback.equals(gameLoopCallback)) {
                     return;
                 }
-                String output = runCiRuntime(callback, "frame");
+                String output = runCiRuntime(callback, "frame", false, true);
+                refreshNativeUiFrame();
                 if (output != null && output.startsWith("✕")) {
                     showOutputInWeb(output, "RUNTIME ERROR");
                     stopGameLoop();
@@ -1551,6 +2072,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        consumeTermuxBuildResult();
         gameLoopPaused = false;
         if (gameLoopRunnable != null) {
             gameLoopHandler.postDelayed(gameLoopRunnable, Math.max(16, 1000 / Math.max(1, gameLoopFrameRate)));
@@ -1611,6 +2133,20 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String exportWebsite(String html, String fileName) {
+            if (html == null || html.trim().isEmpty()) {
+                return "✕ Website HTML is empty.";
+            }
+            if (html.length() > 12 * 1024 * 1024) {
+                return "✕ Website HTML exceeds the 12 MB export limit.";
+            }
+            final String websiteHtml = html;
+            final String websiteName = fileName == null ? "website.html" : fileName;
+            runOnUiThread(() -> beginWebsiteExport(websiteHtml, websiteName));
+            return "SAVE_DIALOG_OPENING";
+        }
+
+        @JavascriptInterface
         public void createAlPackage(String source, String name) {
             String sourceText = source == null ? "" : source;
             String packageName = name == null ? "ALApp" : name;
@@ -1648,6 +2184,37 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
+        if (requestCode == REQUEST_TERMUX_BUILD_TREE) {
+            DocumentFile sourceFile = pendingTermuxSourceDocument;
+            pendingTermuxSourceDocument = null;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null || sourceFile == null) {
+                showOutputInWeb("On-device APK build cancelled. No folder was selected.", "READY");
+                return;
+            }
+            Uri treeUri = data.getData();
+            String sharedPath = primarySharedStoragePath(treeUri);
+            if (sharedPath == null) {
+                showOutputInWeb("✕ Choose a folder on shared internal storage, such as Internal storage/Download. Cloud providers and removable SD cards cannot be used by Termux.", "ERROR");
+                return;
+            }
+            int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            try {
+                getContentResolver().takePersistableUriPermission(treeUri, flags);
+                DocumentFile selected = DocumentFile.fromTreeUri(this, treeUri);
+                if (selected == null || !selected.canWrite()) {
+                    throw new IllegalStateException("The selected folder is not writable.");
+                }
+                getSharedPreferences(TERMUX_PREFS, MODE_PRIVATE).edit()
+                        .putString(PREF_TERMUX_TREE_URI, treeUri.toString()).apply();
+                buildDirectlyWithTermux = true;
+                exportWorkspaceAndroidProject(sourceFile);
+            } catch (Exception error) {
+                showOutputInWeb("✕ Could not save the APK build folder permission: " + error.getMessage(), "ERROR");
+            }
+            return;
+        }
+
         if (requestCode == REQUEST_EXPORT_ANDROID_PROJECT) {
             byte[] projectBytes = pendingAndroidProject;
             pendingAndroidProject = null;
@@ -1662,6 +2229,28 @@ public class MainActivity extends Activity {
                 showOutputInWeb("✓ Standalone Android project ZIP saved. Open it in Android Studio and build the APK.", "SUCCESS");
             } catch (Exception error) {
                 showOutputInWeb("✕ Could not save Android project ZIP: " + error.getMessage(), "ERROR");
+            }
+            return;
+        }
+
+        if (requestCode == REQUEST_EXPORT_WEBSITE) {
+            String html = pendingWebsiteHtml;
+            String fileName = pendingWebsiteFileName;
+            pendingWebsiteHtml = null;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null || html == null) {
+                showOutputInWeb("Website export cancelled. No file was saved.", "READY");
+                return;
+            }
+            try (OutputStream output = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                if (output == null) {
+                    throw new IllegalStateException("Android could not open the selected destination.");
+                }
+                output.write(html.getBytes(StandardCharsets.UTF_8));
+                output.flush();
+                showOutputInWeb("✓ Website exported successfully: " + fileName, "SUCCESS");
+                Toast.makeText(MainActivity.this, "Website saved: " + fileName, Toast.LENGTH_LONG).show();
+            } catch (Exception error) {
+                showOutputInWeb("✕ Could not save website: " + error.getMessage(), "ERROR");
             }
             return;
         }
@@ -1755,6 +2344,10 @@ public class MainActivity extends Activity {
         gameLoopPaused = true;
         stopGameLoop();
         runtimeUpdateExecutor.shutdownNow();
+        if (termuxBuildReceiverRegistered && termuxBuildResultReceiver != null) {
+            try { unregisterReceiver(termuxBuildResultReceiver); } catch (Exception ignored) { }
+            termuxBuildReceiverRegistered = false;
+        }
         if (nativeUiDialog != null) { nativeUiDialog.dismiss(); nativeUiDialog = null; }
         if (webView != null) {
             webView.removeJavascriptInterface("Android");

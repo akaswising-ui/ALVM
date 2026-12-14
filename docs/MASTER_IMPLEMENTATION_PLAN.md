@@ -29,7 +29,7 @@ AL source uses Python-influenced English keyword spellings, Java-like class/bloc
 | Complete graphics/game engine | Planned | Images/sprites, asset lifecycle, transforms, scene graph, keyboard/touch input, animation, timing, physics and playable sample games written in AL |
 | .AL package | Partially implemented | ALPK v1 single entry module plus optional assets; no multi-module linker or external dependencies |
 | Multi-module linking | Planned | Module/import grammar, symbol visibility, dependency graph, cycles, linker, package manifest and runtime module loader |
-| AL application APK generation | Partially implemented | One-file AL-to-Android debug APK builder, Player template, runtime bundling and GitHub Actions workflow are in place; CI execution and emulator/device install-launch smoke tests remain to be verified. Direct on-device Gradle/SDK packaging, multi-module linking and release signing remain incomplete |
+| AL application APK generation | Partially implemented | One-file AL-to-Android debug APK builder, Player template, ABI-matched runtime bundling and GitHub Actions workflow are in place. The on-device Termux bridge now installs the Java/Android SDK packaging tools, runs Gradle, verifies and saves the debug APK, and offers installation; physical Termux-device smoke tests remain pending. Multi-module linking and release signing remain incomplete |
 | Generated app AL identity | Partially implemented | Standalone AL Player apps show a persistent “MADE WITH AL” footer, expose Android manifest metadata and bundle `assets/al-language.json`; extend the same identity contract to future app templates |
 | IDE / Library Store / code catalogue | Partially implemented | Preserve editor/workspace/compile/run/execute/preview; distinguish native actions from reduced browser preview |
 
@@ -89,7 +89,7 @@ Acceptance: two independent AL-authored sample games, automated rule/state tests
 2. Compile modules independently, build a dependency graph and link verified bytecode with patched class/function references.
 3. Extend ALPK manifest for multiple modules, entry point, assets, library versions, dependency hashes and permissions.
 4. Verify every module and dependency before execution; reject duplicate symbols, cycles where unsupported, path traversal, incompatible ABI/API and untrusted native payloads.
-5. The first single-source Android Player path is implemented: compile .al to .room v10, package a Player Activity and ABI-matched native Rust CI Runtime, then assemble an installable debug APK with Gradle from desktop/CI. Extend this to ALPK and multi-module apps, add on-device or remote build integration, test install/launch on emulators/devices, and keep release signing credentials under the developer's control.
+5. The first single-source Android Player path is implemented: compile .al to .room v10, package a Player Activity and ABI-matched native Rust CI Runtime, then assemble an installable debug APK with Gradle from desktop/CI. An on-device Termux RUN_COMMAND integration now handles Java/Android SDK setup, Gradle packaging, APK integrity/signature checks, shared-storage output and user-approved installation. Validate this flow on physical Termux devices, then extend to ALPK/multi-module apps and release signing under the developer's control.
 
 Acceptance: multi-module compile/link/run example, broken/missing dependency rejection, package integrity tests, APK build in CI, APK installation and end-to-end launch on an Android emulator/device.
 

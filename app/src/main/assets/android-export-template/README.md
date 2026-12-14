@@ -41,3 +41,11 @@ The generated debug APK is signed with Android's debug key and can be installed 
 - It contains a debug build setup. A release APK for publishing must be signed with your own private release key.
 - This exporter currently builds one AL source file into one .room entry module. AL module imports and multi-file linking are not implemented.
 - AL APIs that the bundled CI Runtime does not implement will still fail at runtime; packaging does not create missing APIs.
+
+## Build directly on an Android phone
+
+The ALVM Studio app can assemble this project on the same phone through Termux. Return to ALVM Studio, choose **Convert to APK**, then **Build APK on this phone (Termux)**. ALVM compiles the original `.al` source to `.room v10`; Termux runs Gradle 8.9 and creates the debug APK. The AL source is not converted into another application language.
+
+For this direct build route, the user must install Termux 0.109 or newer, enable `allow-external-apps=true`, grant ALVM Studio the `Run commands in Termux environment` permission, and run **Prepare Termux build tools** once. The output is saved to `ALVMBuild/output/` under the selected shared-storage folder. See the ALVM Studio repository's `docs/ON_DEVICE_APK_BUILD.md` for exact setup steps and security notes.
+
+The packaged Player already contains the matching `libalvm.so`; therefore this single-source APK packaging flow does not compile native code and does not need the NDK. The official desktop NDK toolchain is not a runnable Android ARM64 host compiler. A separate Termux-native NDK integration is required only if ALVM later needs to rebuild its own native runtime on the phone.
