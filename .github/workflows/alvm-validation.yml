@@ -19,6 +19,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake
 
+      - name: Validate Termux APK build scripts
+        run: |
+          bash -n app/src/main/assets/alvm-termux-setup.sh
+          bash -n app/src/main/assets/alvm-termux-build.sh
+
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
