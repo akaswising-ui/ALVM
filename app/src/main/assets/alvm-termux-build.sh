@@ -66,6 +66,8 @@ unzip -q "$PROJECT_ZIP" -d "$PROJECT_DIR" || fail "Could not extract Android pro
 [ -f "$PROJECT_DIR/settings.gradle" ] || fail "Project ZIP does not contain settings.gradle."
 [ -f "$PROJECT_DIR/app/build.gradle" ] || fail "Project ZIP does not contain app/build.gradle."
 [ -f "$PROJECT_DIR/app/src/main/assets/main.room" ] || fail "Compiled .room v10 module is missing."
+ROOM_HEADER="$(od -An -tx1 -N8 "$PROJECT_DIR/app/src/main/assets/main.room" | tr -d ' \\n')"
+[ "$ROOM_HEADER" = "414c524d0a000000" ] || fail "Project does not contain verified ALRM .room v10 bytecode."
 [ -f "$PROJECT_DIR/app/src/main/jniLibs/arm64-v8a/libalvm.so" ] || {
   [ -f "$PROJECT_DIR/app/src/main/jniLibs/armeabi-v7a/libalvm.so" ] || fail "Bundled ALVM native library is missing."
 }
@@ -109,7 +111,8 @@ unzip -t "$BUILT_APK" >/dev/null || fail "Generated APK failed ZIP integrity ver
 unzip -Z1 "$BUILT_APK" | grep -qx 'AndroidManifest.xml' || fail "APK is missing AndroidManifest.xml."
 unzip -Z1 "$BUILT_APK" | grep -qx 'classes.dex' || fail "APK is missing classes.dex."
 unzip -Z1 "$BUILT_APK" | grep -qx 'assets/main.room' || fail "APK is missing compiled AL bytecode."
-unzip -Z1 "$BUILT_APK" | grep -Eq '^lib/(arm64-v8a|armeabi-v7a)/libalvm\\.so$' || fail "APK is missing the ABI-matched ALVM native runtime library."
+unzip -p "$BUILT_APK" assets/main.room | od -An -tx1 -N8 | tr -d ' \\n' | grep -qx '414c524d0a000000' || fail "APK contains an invalid ALRM .room v10 module."
+unzip -Z1 "$BUILT_APK" | grep -Eq '^lib/(arm64-v8a|armeabi-v7a)/libalvm[.]so$' || fail "APK is missing the ABI-matched ALVM native runtime library."
 zipalign -c -v 4 "$BUILT_APK" >/dev/null || fail "APK ZIP alignment verification failed."
 apksigner verify --verbose "$BUILT_APK" >/dev/null || fail "APK signature verification failed."
 
