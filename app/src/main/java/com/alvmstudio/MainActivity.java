@@ -52,6 +52,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -952,6 +953,13 @@ public class MainActivity extends Activity {
         return created;
     }
 
+    private String sha256Hex(byte[] bytes) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+        StringBuilder result = new StringBuilder(digest.length * 2);
+        for (byte value : digest) result.append(String.format(java.util.Locale.ROOT, "%02x", value & 0xff));
+        return result.toString();
+    }
+
     private String safeBuildName(String value) {
         String result = value == null ? "" : value.replaceFirst("(?i)\\.al$", "")
                 .replaceAll("[^A-Za-z0-9._-]", "_");
@@ -983,7 +991,8 @@ public class MainActivity extends Activity {
             String outputPath = new File(buildPath, "output").getAbsolutePath();
             String zipPath = new File(buildPath, zipName).getAbsolutePath();
 
-            startTermuxGradleBuild(zipPath, outputPath, apkName);
+            String projectSha256 = sha256Hex(projectBytes);
+            startTermuxGradleBuild(zipPath, outputPath, apkName, projectSha256);
             showOutputInWeb("✓ AL source compiled to .room v10 for " + abi
                     + ". Termux is assembling the Android APK. The output will be saved to "
                     + outputPath + "/" + apkName + ".", "BUILDING");
@@ -992,7 +1001,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void startTermuxGradleBuild(String zipPath, String outputPath, String apkName) {
+    private void startTermuxGradleBuild(String zipPath, String outputPath,
+                                        String apkName, String projectSha256) {
         int requestCode = (int) (System.nanoTime() & 0x7fffffffL);
         Intent resultIntent = new Intent(this, TermuxBuildResultService.class);
         resultIntent.setData(Uri.parse("alvm://termux-build/" + requestCode));
@@ -1009,7 +1019,7 @@ public class MainActivity extends Activity {
             command.setAction(TERMUX_RUN_COMMAND);
             command.putExtra("com.termux.RUN_COMMAND_PATH", "$PREFIX/bin/bash");
             command.putExtra("com.termux.RUN_COMMAND_ARGUMENTS",
-                    new String[]{"-s", zipPath, outputPath, apkName});
+                    new String[]{"-s", zipPath, outputPath, apkName, projectSha256});
             command.putExtra("com.termux.RUN_COMMAND_WORKDIR", "$HOME");
             command.putExtra("com.termux.RUN_COMMAND_BACKGROUND", true);
             command.putExtra("com.termux.RUN_COMMAND_STDIN", script);
