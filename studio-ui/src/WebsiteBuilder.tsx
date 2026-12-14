@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react';
-import { ArrowDown, Download, Eye, Plus, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
+import { Download, Eye, Plus, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
+
+type AndroidWebsiteExportBridge = {
+  exportWebsite?: (html: string, fileName: string) => string;
+};
+
+const safeFileName = (value: string) => {
+  const normalized = value.trim().replace(/[\\/:*?\"<>|]+/g, '-').replace(/\\s+/g, '-').replace(/-+/g, '-');
+  return (normalized || 'website').slice(0, 72) + '.html';
+};
 
 type BlockType = 'navbar' | 'hero' | 'about' | 'features' | 'gallery' | 'contact' | 'footer';
 type Block = { id: number; type: BlockType; title: string; text: string };
@@ -41,6 +50,8 @@ export default function WebsiteBuilder() {
   ]);
   const [selected, setSelected] = useState(2);
   const [showPreview, setShowPreview] = useState(true);
+  const [exportStatus, setExportStatus] = useState('');
+  const [exporting, setExporting] = useState(false);
   const nextId = useMemo(() => Math.max(0, ...blocks.map(block => block.id)) + 1, [blocks]);
   const page = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escapeHtml(siteName) + '</title><style>*{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;color:#172033;line-height:1.6}.nav{display:flex;justify-content:space-between;align-items:center;padding:20px 7%;background:#fff;position:sticky;top:0}.nav nav{display:flex;gap:22px;flex-wrap:wrap}.nav a{color:#344054;text-decoration:none}.hero{padding:100px 8%;background:linear-gradient(135deg,' + primary + '22,#f6f7fb);min-height:360px;display:flex;align-items:center}.hero h1{font-size:clamp(36px,6vw,64px);line-height:1.08;max-width:760px;margin:12px 0}.hero p{max-width:650px;color:#596579}.eyebrow{color:' + primary + ';font-weight:700;letter-spacing:2px}.cta,form button{display:inline-block;background:' + primary + ';color:white;padding:12px 22px;border-radius:9px;text-decoration:none;border:0}.section{padding:64px 8%;max-width:1200px;margin:auto}.section h2{font-size:32px}.section>p{max-width:760px;color:#596579}.cards,.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:18px}.cards article,.gallery div{padding:24px;border:1px solid #e4e7ec;border-radius:14px;background:#fff}.gallery div{min-height:130px;display:grid;place-items:center;background:#f6f7fb;color:#697586}form{display:grid;gap:12px;max-width:520px;margin-top:20px}input,textarea{padding:13px;border:1px solid #d0d5dd;border-radius:8px;font:inherit}textarea{min-height:110px}.footer{padding:32px 8%;background:#101828;color:white}.footer p{color:#cbd5e1}@media(max-width:620px){.nav{align-items:flex-start;gap:12px;flex-direction:column}.nav nav{gap:12px}.hero{padding:70px 7%}}</style></head><body>' + blocks.map(block => renderBlock(block, primary)).join('') + '</body></html>';
   const addBlock = (type: BlockType) => {
@@ -63,20 +74,48 @@ export default function WebsiteBuilder() {
   };
   const selectedBlock = blocks.find(block => block.id === selected);
   const download = () => {
-    const blob = new Blob([page], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'index.html';
-    anchor.click();
-    URL.revokeObjectURL(url);
+    if (exporting) return;
+    setExporting(true);
+    setExportStatus('Preparing your website file...');
+    const fileName = safeFileName(siteName);
+    try {
+      const android = (window as Window & { Android?: AndroidWebsiteExportBridge }).Android;
+      if (typeof android?.exportWebsite === 'function') {
+        const result = android.exportWebsite(page, fileName);
+        if (result.startsWith('✕')) throw new Error(result.replace(/^✕\\s*/, ''));
+        setExportStatus('Android save dialog opened. Choose Downloads or another folder.');
+        return;
+      }
+
+      const blob = new Blob([page], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = fileName;
+      anchor.style.display = 'none';
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setExportStatus('Download started: ' + fileName);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setExportStatus('Export failed: ' + message);
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
     <section className="website-builder">
       <div className="website-heading">
         <div><span className="library-eyebrow">AL WEBSITE DEVELOPMENT LIBRARY</span><h2>Website Builder</h2><p>Add sections, edit their content, preview the page and export an HTML website.</p></div>
-        <button className="builder-primary" onClick={download}><Download size={16} /> Export website</button>
+        <div className="website-export-actions">
+          <button className="builder-primary" onClick={download} disabled={exporting} aria-label="Export website as an HTML file">
+            <Download size={16} /> {exporting ? 'Preparing...' : 'Export website'}
+          </button>
+          {exportStatus && <small className="website-export-status" role="status" aria-live="polite">{exportStatus}</small>}
+        </div>
       </div>
       <div className="website-toolbar">
         <label>Website name<input value={siteName} onChange={event => setSiteName(event.target.value)} /></label>
