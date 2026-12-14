@@ -6,7 +6,7 @@ type AndroidWebsiteExportBridge = {
 };
 
 const safeFileName = (value: string) => {
-  const normalized = value.trim().replace(/[\\/:*?\"<>|]+/g, '-').replace(/\\s+/g, '-').replace(/-+/g, '-');
+  const normalized = value.trim().replace(/[\\/:*?\"<>|]+/g, '-').replace(/\s+/g, '-').replace(/-+/g, '-');
   return (normalized || 'website').slice(0, 72) + '.html';
 };
 
@@ -82,7 +82,7 @@ export default function WebsiteBuilder() {
       const android = (window as Window & { Android?: AndroidWebsiteExportBridge }).Android;
       if (typeof android?.exportWebsite === 'function') {
         const result = android.exportWebsite(page, fileName);
-        if (result.startsWith('✕')) throw new Error(result.replace(/^✕\\s*/, ''));
+        if (result.startsWith('✕')) throw new Error(result.replace(/^✕\s*/, ''));
         setExportStatus('Android save dialog opened. Choose Downloads or another folder.');
         return;
       }
