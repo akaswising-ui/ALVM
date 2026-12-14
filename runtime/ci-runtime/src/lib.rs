@@ -788,6 +788,30 @@ fn ui_call(instruction: &Instruction, args: &[RuntimeValue], stack: &mut Vec<Run
                 };
                 stack.push(result);
             }
+            "AL.Math.clamp" => {
+                let value=numeric(0)?;let low=numeric(1)?;let high=numeric(2)?;
+                let result=match(value,low,high){
+                    (RuntimeValue::Int(v),RuntimeValue::Int(lo),RuntimeValue::Int(hi))=>{if lo>hi{return error("AL.Math.clamp minimum exceeds maximum");}RuntimeValue::Int(v.max(lo).min(hi))},
+                    (RuntimeValue::Float(v),RuntimeValue::Float(lo),RuntimeValue::Float(hi))=>{if lo>hi{return error("AL.Math.clamp minimum exceeds maximum");}RuntimeValue::Float(v.max(lo).min(hi))},
+                    (RuntimeValue::Double(v),RuntimeValue::Double(lo),RuntimeValue::Double(hi))=>{if lo>hi{return error("AL.Math.clamp minimum exceeds maximum");}RuntimeValue::Double(v.max(lo).min(hi))},
+                    _=>return error("AL.Math.clamp operand type mismatch"),
+                };stack.push(result);
+            }
+            "AL.Math.sign"=>{
+                let result=match numeric(0)?{RuntimeValue::Int(v)=>(v>0) as i64-(v<0) as i64,RuntimeValue::Float(v)=>(v>0.0) as i64-(v<0.0) as i64,RuntimeValue::Double(v)=>(v>0.0) as i64-(v<0.0) as i64,_=>return error("AL.Math.sign requires a numeric value")};
+                stack.push(RuntimeValue::Int(result));
+            }
+            "AL.Math.sin"|"AL.Math.cos"|"AL.Math.tan"|"AL.Math.asin"|"AL.Math.acos"|"AL.Math.atan"|"AL.Math.log"|"AL.Math.log10"|"AL.Math.exp"|"AL.Math.radians"|"AL.Math.degrees"|"AL.Math.atan2"=>{
+                let value=double(0)?;
+                let result=match name{
+                    "AL.Math.sin"=>value.sin(),"AL.Math.cos"=>value.cos(),"AL.Math.tan"=>value.tan(),
+                    "AL.Math.asin"=>value.asin(),"AL.Math.acos"=>value.acos(),"AL.Math.atan"=>value.atan(),
+                    "AL.Math.log"=>value.ln(),"AL.Math.log10"=>value.log10(),"AL.Math.exp"=>value.exp(),
+                    "AL.Math.radians"=>value.to_radians(),"AL.Math.degrees"=>value.to_degrees(),
+                    "AL.Math.atan2"=>value.atan2(double(1)?),_=>return error(format!("Unknown AL.Math API: {name}")),
+                };
+                if !result.is_finite(){return error("AL.Math result is not finite");}stack.push(RuntimeValue::Double(result));
+            }
             "AL.Math.sqrt" => {
                 let value = double(0)?;
                 if value < 0.0 { return error("AL.Math.sqrt domain error"); }
@@ -826,10 +850,117 @@ fn ui_call(instruction: &Instruction, args: &[RuntimeValue], stack: &mut Vec<Run
             "AL.String.startsWith" => { let prefix=string(1)?; stack.push(RuntimeValue::Bool(value.starts_with(prefix.as_str()))); }
             "AL.String.endsWith" => { let suffix=string(1)?; stack.push(RuntimeValue::Bool(value.ends_with(suffix.as_str()))); }
             "AL.String.replace" => { let search=string(1)?; let replacement=string(2)?; stack.push(RuntimeValue::String(value.replace(search.as_str(), replacement.as_str()))); }
+            "AL.String.trim"=>stack.push(RuntimeValue::String(value.trim_matches(char::is_ascii_whitespace).to_string())),
+            "AL.String.isEmpty"=>stack.push(RuntimeValue::Bool(value.is_empty())),
+            "AL.String.indexOf"=>{let needle=string(1)?;stack.push(RuntimeValue::Int(value.find(needle.as_str()).map(|v|v as i64).unwrap_or(-1)));},
+            "AL.String.lastIndexOf"=>{let needle=string(1)?;stack.push(RuntimeValue::Int(value.rfind(needle.as_str()).map(|v|v as i64).unwrap_or(-1)));},
+            "AL.String.repeat"=>{
+                let count=match args.get(1){Some(RuntimeValue::Int(v))=>*v,_=>return error("AL.String.repeat count must be int")};
+                if !(0..=100_000).contains(&count)||value.len().saturating_mul(count as usize)>1_000_000{return error("AL.String.repeat result exceeds its safety limit");}
+                stack.push(RuntimeValue::String(value.repeat(count as usize)));
+            }
             _ => return error(format!("Unknown AL.String API: {name}")),
         }
         return Ok(());
     }
+
+
+    if name.starts_with("AL.Core.") {
+        match name {
+            "AL.Core.version"=>stack.push(RuntimeValue::String("ALVM 1.0.0".into())),
+            "AL.Core.toString"=>stack.push(RuntimeValue::String(show_value(args.get(0).ok_or_else(||RuntimeError("AL.Core.toString missing argument".into()))?))),
+            "AL.Core.assert"=>{
+                let condition=match args.first(){Some(RuntimeValue::Bool(v))=>*v,_=>return error("AL.Core.assert condition must be boolean")};
+                let message=expect_string(args,1)?;if !condition{return error(format!("AL assertion failed: {message}"));}
+            }
+            _=>return error(format!("Unknown AL.Core API: {name}")),
+        }return Ok(());
+    }
+    if name.starts_with("AL.Collections.") {
+        let array=match args.first(){Some(RuntimeValue::Array(v))=>v.clone(),_=>return error("AL.Collections expected array")};
+        match name{
+            "AL.Collections.size"=>stack.push(RuntimeValue::Int(array.borrow().items.len() as i64)),
+            "AL.Collections.copy"=>{let source=array.borrow();stack.push(RuntimeValue::Array(Rc::new(RefCell::new(ArrayValue{items:source.items.clone(),element_kind:source.element_kind}))));}
+            "AL.Collections.contains"|"AL.Collections.indexOf"=>{
+                let needle=args.get(1).ok_or_else(||RuntimeError("AL.Collections missing element".into()))?;
+                let found=array.borrow().items.iter().position(|item|same_value(item,needle)).map(|n|n as i64).unwrap_or(-1);
+                if name=="AL.Collections.contains"{stack.push(RuntimeValue::Bool(found>=0));}else{stack.push(RuntimeValue::Int(found));}
+            }
+            "AL.Collections.append"=>{
+                let value=args.get(1).cloned().ok_or_else(||RuntimeError("AL.Collections missing element".into()))?;
+                let mut target=array.borrow_mut();if target.items.len()>=MAX_ARRAY_ITEMS{return error("AL.Collections array limit exceeded");}
+                let kind=value_kind(&value);if target.element_kind==u64::MAX{target.element_kind=kind as u64;}
+                if target.element_kind!=kind as u64{return error("AL.Collections.append element type mismatch");}
+                target.items.push(value);drop(target);stack.push(RuntimeValue::Array(array));
+            }
+            "AL.Collections.removeAt"=>{
+                let index=expect_int_arg(args,1)?;if index<0{return error("AL.Collections.removeAt index out of bounds");}
+                let mut target=array.borrow_mut();if index as usize>=target.items.len(){return error("AL.Collections.removeAt index out of bounds");}
+                target.items.remove(index as usize);drop(target);stack.push(RuntimeValue::Array(array));
+            }
+            "AL.Collections.set"=>{
+                let index=expect_int_arg(args,1)?;let value=args.get(2).cloned().ok_or_else(||RuntimeError("AL.Collections.set missing value".into()))?;
+                if index<0{return error("AL.Collections.set index out of bounds");}let mut target=array.borrow_mut();
+                if index as usize>=target.items.len(){return error("AL.Collections.set index out of bounds");}
+                if target.element_kind!=value_kind(&value) as u64{return error("AL.Collections.set element type mismatch");}
+                target.items[index as usize]=value;
+            }
+            "AL.Collections.clear"=>{array.borrow_mut().items.clear();stack.push(RuntimeValue::Array(array));}
+            _=>return error(format!("Unknown AL.Collections API: {name}")),
+        }return Ok(());
+    }
+    if name.starts_with("AL.Files.") {
+        let relative=expect_string(args,0)?;
+        match name{
+            "AL.Files.exists"=>{let path=sandbox_path(&relative,false)?;stack.push(RuntimeValue::Bool(path.is_file()));}
+            "AL.Files.readText"=>{
+                let path=sandbox_path(&relative,false)?;let metadata=fs::metadata(&path).map_err(|e|RuntimeError(format!("AL.Files.readText cannot inspect file: {e}")))?;
+                if metadata.len()>1_000_000{return error("AL.Files file exceeds 1 MiB");}
+                stack.push(RuntimeValue::String(fs::read_to_string(path).map_err(|e|RuntimeError(format!("AL.Files.readText failed: {e}")))?));
+            }
+            "AL.Files.writeText"|"AL.Files.appendText"=>{
+                let path=sandbox_path(&relative,true)?;let content=expect_string(args,1)?;if content.len()>1_000_000{return error("AL.Files write exceeds 1 MiB");}
+                if name=="AL.Files.writeText"{fs::write(path,content).map_err(|e|RuntimeError(format!("AL.Files.writeText failed: {e}")))?;}
+                else{let mut file=fs::OpenOptions::new().create(true).append(true).open(path).map_err(|e|RuntimeError(format!("AL.Files.appendText failed: {e}")))?;file.write_all(content.as_bytes()).map_err(|e|RuntimeError(format!("AL.Files.appendText failed: {e}")))?;}
+                stack.push(RuntimeValue::Bool(true));
+            }
+            "AL.Files.delete"=>{
+                let path=sandbox_path(&relative,false)?;
+                match fs::remove_file(path){Ok(())=>stack.push(RuntimeValue::Bool(true)),Err(e) if e.kind()==std::io::ErrorKind::NotFound=>stack.push(RuntimeValue::Bool(false)),Err(e)=>return Err(RuntimeError(format!("AL.Files.delete failed: {e}")))}
+            }
+            "AL.Files.size"=>{
+                let path=sandbox_path(&relative,false)?;let length=fs::metadata(path).map_err(|e|RuntimeError(format!("AL.Files.size failed: {e}")))?.len();
+                if length>1_000_000{return error("AL.Files file exceeds 1 MiB");}stack.push(RuntimeValue::Int(length as i64));
+            }
+            _=>return error(format!("Unknown AL.Files API: {name}")),
+        }return Ok(());
+    }
+    if name.starts_with("AL.System.") {
+        match name{
+            "AL.System.platform"=>stack.push(RuntimeValue::String(platform_name().into())),
+            "AL.System.uptimeMillis"=>stack.push(RuntimeValue::Int(uptime_millis())),
+            "AL.System.randomInt"=>stack.push(RuntimeValue::Int(random_int(expect_int_arg(args,0)?,expect_int_arg(args,1)?)?)),
+            _=>return error(format!("Unknown AL.System API: {name}")),
+        }return Ok(());
+    }
+    if name.starts_with("AL.Network.") {
+        match name{
+            "AL.Network.resolve"=>stack.push(RuntimeValue::String(resolve_network_host(&expect_string(args,0)?)?)),
+            "AL.Network.canConnect"=>stack.push(RuntimeValue::Bool(network_can_connect(&expect_string(args,0)?,expect_int_arg(args,1)?,expect_int_arg(args,2)?)?)),
+            _=>return error(format!("Unknown AL.Network API: {name}")),
+        }return Ok(());
+    }
+    if name.starts_with("AL.Database.") {
+        let database=expect_string(args,0)?;let key=expect_string(args,1)?;let mut values=read_database(&database)?;
+        match name{
+            "AL.Database.put"=>{values.insert(key,expect_string(args,2)?);write_database(&database,&values)?;stack.push(RuntimeValue::Bool(true));}
+            "AL.Database.get"=>{let fallback=expect_string(args,2)?;stack.push(RuntimeValue::String(values.get(&key).cloned().unwrap_or(fallback)));}
+            "AL.Database.contains"=>stack.push(RuntimeValue::Bool(values.contains_key(&key))),
+            "AL.Database.remove"=>{let removed=values.remove(&key).is_some();if removed{write_database(&database,&values)?;}stack.push(RuntimeValue::Bool(removed));}
+            _=>return error(format!("Unknown AL.Database API: {name}")),
+        }return Ok(());
+    }
+    if name=="AL.Audio.isSupported"{stack.push(RuntimeValue::Bool(false));return Ok(());}
 
     if name == "openWindow" {
         let title = expect_string(args, 0)?;
