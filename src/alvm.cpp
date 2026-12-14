@@ -6,6 +6,11 @@
 #include <cstring>
 #include <iomanip>
 #include <fstream>
+#include <filesystem>
+#include <chrono>
+#include <random>
+#include <cstdlib>
+#include <cerrno>
 #include <iostream>
 #include <limits>
 #include <map>
@@ -18,6 +23,14 @@
 #include <utility>
 #include <variant>
 #include <vector>
+#if !defined(_WIN32)
+#include <netdb.h>
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <unistd.h>
+#endif
 
 namespace al {
 struct Error : std::runtime_error { using std::runtime_error::runtime_error; };
@@ -301,37 +314,97 @@ class SemanticAnalyzer {
           else throw Error("Unknown AL UI API: UI."+e.text);
           e.resolvedFunction="UI."+e.text;break;
         }
-        const bool alMath = e.left->kind==Expr::FieldAccess
+        const bool alNamespace = e.left->kind==Expr::FieldAccess
           && e.left->left && e.left->left->kind==Expr::Variable
-          && e.left->left->text=="AL" && e.left->text=="Math";
-        const bool alString = e.left->kind==Expr::FieldAccess
-          && e.left->left && e.left->left->kind==Expr::Variable
-          && e.left->left->text=="AL" && e.left->text=="String";
-        if(alMath || alString) {
+          && e.left->left->text=="AL";
+        if(alNamespace) {
+          const std::string module=e.left->text;
           std::vector<Type> actual;for(auto& arg:e.elements)actual.push_back(checkExpr(*arg));
-          auto require=[&](size_t count){if(actual.size()!=count)throw Error("AL."+std::string(alMath?"Math.":"String.")+e.text+" expects "+std::to_string(count)+" arguments");};
+          auto require=[&](size_t count){if(actual.size()!=count)throw Error("AL."+module+"."+e.text+" expects "+std::to_string(count)+" arguments");};
           auto numeric=[](Type value){return value==Type::Int||value==Type::Float||value==Type::Double;};
-          if(alMath) {
-            if(e.text=="abs") {
-              require(1);if(!numeric(actual[0]))throw Error("AL.Math.abs requires int, float or double");e.inferred=actual[0];
-            } else if(e.text=="min"||e.text=="max") {
-              require(2);if(actual[0]!=actual[1]||!numeric(actual[0]))throw Error("AL.Math."+e.text+" requires two matching numeric types");e.inferred=actual[0];
-            } else if(e.text=="sqrt") {
-              require(1);if(actual[0]!=Type::Double)throw Error("AL.Math.sqrt requires double");e.inferred=Type::Double;
-            } else if(e.text=="pow") {
-              require(2);if(actual[0]!=Type::Double||actual[1]!=Type::Double)throw Error("AL.Math.pow requires two double arguments");e.inferred=Type::Double;
-            } else if(e.text=="floor"||e.text=="ceil"||e.text=="round") {
-              require(1);if(actual[0]!=Type::Double)throw Error("AL.Math."+e.text+" requires double");e.inferred=Type::Int;
-            } else throw Error("Unknown AL.Math API: "+e.text);
-            e.resolvedFunction="AL.Math."+e.text;break;
-          } else {
-            if(e.text=="length") {require(1);if(actual[0]!=Type::String)throw Error("AL.String.length requires string");e.inferred=Type::Int;}
-            else if(e.text=="upper"||e.text=="lower") {require(1);if(actual[0]!=Type::String)throw Error("AL.String."+e.text+" requires string");e.inferred=Type::String;}
-            else if(e.text=="contains"||e.text=="startsWith"||e.text=="endsWith") {require(2);if(actual[0]!=Type::String||actual[1]!=Type::String)throw Error("AL.String."+e.text+" requires two strings");e.inferred=Type::Bool;}
-            else if(e.text=="replace") {require(3);if(actual[0]!=Type::String||actual[1]!=Type::String||actual[2]!=Type::String)throw Error("AL.String.replace requires three strings");e.inferred=Type::String;}
+          auto stringAt=[&](size_t n){if(actual[n]!=Type::String)throw Error("AL."+module+"."+e.text+" argument "+std::to_string(n+1)+" must be string");};
+          auto intAt=[&](size_t n){if(actual[n]!=Type::Int)throw Error("AL."+module+"."+e.text+" argument "+std::to_string(n+1)+" must be int");};
+          if(module=="Core") {
+            if(e.text=="version"){require(0);e.inferred=Type::String;}
+            else if(e.text=="toString"){require(1);if(actual[0]!=Type::Int&&actual[0]!=Type::String&&actual[0]!=Type::Bool&&actual[0]!=Type::Float&&actual[0]!=Type::Double)throw Error("AL.Core.toString requires a scalar value");e.inferred=Type::String;}
+            else if(e.text=="assert"){require(2);if(actual[0]!=Type::Bool||actual[1]!=Type::String)throw Error("AL.Core.assert requires (boolean, string)");e.inferred=Type::Void;}
+            else throw Error("Unknown AL.Core API: "+e.text);
+          } else if(module=="Math") {
+            if(e.text=="abs"){require(1);if(!numeric(actual[0]))throw Error("AL.Math.abs requires int, float or double");e.inferred=actual[0];}
+            else if(e.text=="min"||e.text=="max"){require(2);if(actual[0]!=actual[1]||!numeric(actual[0]))throw Error("AL.Math."+e.text+" requires two matching numeric types");e.inferred=actual[0];}
+            else if(e.text=="clamp"){require(3);if(actual[0]!=actual[1]||actual[0]!=actual[2]||!numeric(actual[0]))throw Error("AL.Math.clamp requires three matching numeric types");e.inferred=actual[0];}
+            else if(e.text=="sign"){require(1);if(!numeric(actual[0]))throw Error("AL.Math.sign requires a numeric value");e.inferred=Type::Int;}
+            else if(e.text=="sqrt"||e.text=="pow"||e.text=="floor"||e.text=="ceil"||e.text=="round"||e.text=="sin"||e.text=="cos"||e.text=="tan"||e.text=="asin"||e.text=="acos"||e.text=="atan"||e.text=="log"||e.text=="log10"||e.text=="exp"||e.text=="radians"||e.text=="degrees") {
+              require(e.text=="pow"?2:1);for(Type t:actual)if(t!=Type::Double)throw Error("AL.Math."+e.text+" requires double argument(s)");e.inferred=(e.text=="floor"||e.text=="ceil"||e.text=="round")?Type::Int:Type::Double;
+            } else if(e.text=="atan2"){require(2);if(actual[0]!=Type::Double||actual[1]!=Type::Double)throw Error("AL.Math.atan2 requires two doubles");e.inferred=Type::Double;}
+            else throw Error("Unknown AL.Math API: "+e.text);
+          } else if(module=="String") {
+            if(e.text=="length"){require(1);stringAt(0);e.inferred=Type::Int;}
+            else if(e.text=="upper"||e.text=="lower"||e.text=="trim"||e.text=="repeat"){require(e.text=="repeat"?2:1);stringAt(0);if(e.text=="repeat")intAt(1);e.inferred=Type::String;}
+            else if(e.text=="isEmpty"){require(1);stringAt(0);e.inferred=Type::Bool;}
+            else if(e.text=="contains"||e.text=="startsWith"||e.text=="endsWith"||e.text=="indexOf"||e.text=="lastIndexOf"){require(2);stringAt(0);stringAt(1);e.inferred=(e.text=="contains"||e.text=="startsWith"||e.text=="endsWith")?Type::Bool:Type::Int;}
+            else if(e.text=="replace"){require(3);stringAt(0);stringAt(1);stringAt(2);e.inferred=Type::String;}
             else throw Error("Unknown AL.String API: "+e.text);
-            e.resolvedFunction="AL.String."+e.text;break;
-          }
+          } else if(module=="Collections") {
+            if(e.text=="size"||e.text=="copy"){require(1);if(!isArray(actual[0]))throw Error("AL.Collections."+e.text+" requires a primitive array");e.inferred=e.text=="size"?Type::Int:actual[0];}
+            else if(e.text=="contains"||e.text=="indexOf"||e.text=="append"){require(2);if(!isArray(actual[0])||elementOf(actual[0])!=actual[1])throw Error("AL.Collections."+e.text+" requires an array and a matching element");e.inferred=e.text=="append"?actual[0]:(e.text=="contains"?Type::Bool:Type::Int);}
+            else if(e.text=="removeAt"){require(2);if(!isArray(actual[0]))throw Error("AL.Collections.removeAt requires an array");intAt(1);e.inferred=actual[0];}
+            else if(e.text=="set"){require(3);if(!isArray(actual[0])||actual[1]!=Type::Int||elementOf(actual[0])!=actual[2])throw Error("AL.Collections.set requires (array, int index, matching element)");e.inferred=Type::Void;}
+            else if(e.text=="clear"){require(1);if(!isArray(actual[0]))throw Error("AL.Collections.clear requires an array");e.inferred=actual[0];}
+            else throw Error("Unknown AL.Collections API: "+e.text);
+          } else if(module=="Files") {
+            if(e.text=="exists"||e.text=="readText"||e.text=="size"||e.text=="delete"){require(1);stringAt(0);e.inferred=e.text=="exists"||e.text=="delete"?Type::Bool:(e.text=="readText"?Type::String:Type::Int);}
+            else if(e.text=="writeText"||e.text=="appendText"){require(2);stringAt(0);stringAt(1);e.inferred=Type::Bool;}
+            else throw Error("Unknown AL.Files API: "+e.text);
+          } else if(module=="System") {
+            if(e.text=="platform"||e.text=="uptimeMillis"){require(0);e.inferred=e.text=="platform"?Type::String:Type::Int;}
+            else if(e.text=="randomInt"){require(2);intAt(0);intAt(1);e.inferred=Type::Int;}
+            else throw Error("Unknown AL.System API: "+e.text);
+          } else if(module=="Network") {
+            if(e.text=="resolve"){require(1);stringAt(0);e.inferred=Type::String;}
+            else if(e.text=="canConnect"){require(3);stringAt(0);intAt(1);intAt(2);e.inferred=Type::Bool;}
+            else throw Error("Unknown AL.Network API: "+e.text);
+          } else if(module=="Database") {
+            if(e.text=="put"){require(3);stringAt(0);stringAt(1);stringAt(2);e.inferred=Type::Bool;}
+            else if(e.text=="get"){require(3);stringAt(0);stringAt(1);stringAt(2);e.inferred=Type::String;}
+            else if(e.text=="contains"||e.text=="remove"){require(2);stringAt(0);stringAt(1);e.inferred=Type::Bool;}
+            else throw Error("Unknown AL.Database API: "+e.text);
+          } else if(module=="Audio") {
+            if(e.text=="isSupported"){require(0);e.inferred=Type::Bool;}
+            else throw Error("AL.Audio playback is not implemented by this runtime build");
+          } else if(module=="UI"||module=="Graphics"||module=="Game") {
+            auto validString=[&](size_t n){return n<actual.size()&&actual[n]==Type::String;};
+            bool ok=false;
+            if(module=="UI") {
+              if(e.text=="screen"){require(1);ok=validString(0);}
+              else if(e.text=="text"||e.text=="setText"){require(2);ok=validString(0)&&(actual[1]==Type::String||(e.text=="setText"&&actual[1]==Type::Int));}
+              else if(e.text=="button"){require(3);ok=validString(0)&&validString(1)&&validString(2);}
+              else if(e.text=="setInt"||e.text=="getInt"){require(2);ok=validString(0)&&actual[1]==Type::Int;}
+              else if(e.text=="remove"){require(1);ok=validString(0);}
+              else if(e.text=="clear"){require(0);ok=true;}
+            } else if(module=="Graphics") {
+              if(e.text=="textAt"){require(6);ok=validString(0)&&validString(1)&&std::all_of(actual.begin()+2,actual.end(),[](Type t){return t==Type::Int;});}
+              else if(e.text=="sprite"||e.text=="rect"||e.text=="line"){require(6);ok=validString(0)&&std::all_of(actual.begin()+1,actual.end(),[](Type t){return t==Type::Int;});}
+              else if(e.text=="circle"){require(5);ok=validString(0)&&std::all_of(actual.begin()+1,actual.end(),[](Type t){return t==Type::Int;});}
+              else if(e.text=="clear"){require(0);ok=true;}
+            } else {
+              if(e.text=="game"){require(1);ok=validString(0);}
+              else if(e.text=="touchArea"){require(6);ok=validString(0)&&std::all_of(actual.begin()+1,actual.begin()+5,[](Type t){return t==Type::Int;})&&validString(5);}
+              else if(e.text=="frameLoop"){require(2);ok=validString(0)&&actual[1]==Type::Int;}
+              else if(e.text=="stopLoop"){require(0);ok=true;}
+              else if(e.text=="collides"){require(2);ok=validString(0)&&validString(1);}
+              else if(e.text=="setVelocityY"){require(2);ok=validString(0)&&actual[1]==Type::Double;}
+              else if(e.text=="physicsStep"){require(3);ok=validString(0)&&actual[1]==Type::Double&&actual[2]==Type::Double;}
+              else if(e.text=="clear"){require(0);ok=true;}
+            }
+            if(!ok)throw Error("Unknown or invalid AL."+module+" API: "+e.text);
+            e.resolvedFunction="UI."+e.text;e.inferred=(e.text=="getInt"||e.text=="collides")?Type::Int:Type::Void;
+            if(e.text=="getInt"||e.text=="collides")e.inferred=Type::Bool;
+            if(e.text=="getInt")e.inferred=Type::Int;
+            if(e.text=="collides")e.inferred=Type::Bool;
+            break;
+          } else throw Error("Unknown AL module: "+module);
+          e.resolvedFunction="AL."+module+"."+e.text;break;
         }
         Type objectType=checkExpr(*e.left);ClassInfo& cls=classFor(objectType);auto it=cls.methods.find(e.text);if(it==cls.methods.end())throw Error("Unknown method '"+e.text+"' on "+typeName(objectType));std::vector<Type> actual;for(auto& arg:e.elements)actual.push_back(checkExpr(*arg));const Signature* best=nullptr;int bestScore=-1;bool ambiguous=false;for(const auto& candidate:it->second){if(candidate.params.size()!=actual.size())continue;bool viable=true;int score=0;for(size_t i=0;i<actual.size();++i){if(!isAssignable(actual[i],candidate.params[i])){viable=false;break;}if(actual[i]==candidate.params[i])++score;}if(viable&&score>bestScore){best=&candidate;bestScore=score;ambiguous=false;}else if(viable&&score==bestScore){ambiguous=true;}}if(!best)throw Error("No matching overload for method: "+e.text);if(ambiguous)throw Error("Ambiguous overload for method: "+e.text);e.resolvedFunction=best->symbol;e.inferred=best->result;break;}
       case Expr::Call:{if(e.text=="main")throw Error("main() cannot be called as a normal function");auto found=functionOverloads.find(e.text);if(found==functionOverloads.end())throw Error("Unknown function: "+e.text);std::vector<Type> actual;for(auto& arg:e.elements)actual.push_back(checkExpr(*arg));const Signature* best=nullptr;int bestScore=-1;bool ambiguous=false;for(const auto& candidate:found->second){if(candidate.params.size()!=actual.size())continue;bool viable=true;int score=0;for(size_t i=0;i<actual.size();++i){if(!isAssignable(actual[i],candidate.params[i])){viable=false;break;}if(actual[i]==candidate.params[i])++score;}if(viable&&score>bestScore){best=&candidate;bestScore=score;ambiguous=false;}else if(viable&&score==bestScore){ambiguous=true;}}if(!best)throw Error("No matching overload for function: "+e.text);if(ambiguous)throw Error("Ambiguous overload for function: "+e.text);e.resolvedFunction=best->symbol;e.inferred=best->result;break;}
@@ -434,7 +507,7 @@ class IRGenerator {
       case Expr::NewObject:emit(Op::NewObject,classIds.at(e.text));emit(Op::Dup);for(const auto& arg:e.elements)expression(*arg);emit(Op::Call,functionIds.at(e.resolvedFunction));break;
       case Expr::NewArray:expression(*e.left);emit(Op::NewArraySized,e.text=="int"?(int64_t)Type::Int:e.text=="string"?(int64_t)Type::String:e.text=="float"?(int64_t)Type::Float:e.text=="double"?(int64_t)Type::Double:(int64_t)Type::Bool);break;
       case Expr::FieldAccess:expression(*e.left);emit(Op::GetField,e.resolvedField);break;
-      case Expr::MethodCall:if(e.resolvedFunction.rfind("UI.",0)==0||e.resolvedFunction.rfind("AL.Math.",0)==0||e.resolvedFunction.rfind("AL.String.",0)==0){for(const auto& arg:e.elements)expression(*arg);emit(Op::UiCall,(int64_t)e.elements.size(),e.resolvedFunction.rfind("UI.",0)==0?e.text:e.resolvedFunction);}else{expression(*e.left);for(const auto& arg:e.elements)expression(*arg);emit(Op::Call,functionIds.at(e.resolvedFunction));}break;
+      case Expr::MethodCall:if(e.resolvedFunction.rfind("UI.",0)==0||e.resolvedFunction.rfind("AL.",0)==0){for(const auto& arg:e.elements)expression(*arg);emit(Op::UiCall,(int64_t)e.elements.size(),e.resolvedFunction.rfind("UI.",0)==0?e.text:e.resolvedFunction);}else{expression(*e.left);for(const auto& arg:e.elements)expression(*arg);emit(Op::Call,functionIds.at(e.resolvedFunction));}break;
       case Expr::Call:for(const auto& arg:e.elements)expression(*arg);emit(Op::Call,functionIds.at(e.resolvedFunction));break;
       case Expr::ArrayLiteral:for(const auto& item:e.elements)expression(*item);emit(Op::NewArray,(int64_t)e.elements.size());break;
       case Expr::Index:expression(*e.left);expression(*e.right);emit(Op::ArrayGet);break;
@@ -584,7 +657,7 @@ static void verify(const BytecodeProgram& program){
         case Op::ArraySet:need=3;break;
         case Op::NewArray:if(i.arg<0||i.arg>100000)throw Error("Invalid array literal size");need=(int)i.arg;delta=1-(int)i.arg;break;
         case Op::NewArraySized:if(i.arg!=(int64_t)Type::Int&&i.arg!=(int64_t)Type::String&&i.arg!=(int64_t)Type::Bool&&i.arg!=(int64_t)Type::Float&&i.arg!=(int64_t)Type::Double)throw Error("Invalid sized-array element type");need=1;delta=0;break;
-        case Op::UiCall:if(i.arg<0||i.arg>6)throw Error("Invalid UI call argument count");need=(int)i.arg;delta=(i.text=="getInt"||i.text=="collides"||i.text=="AL.Math.abs"||i.text=="AL.Math.min"||i.text=="AL.Math.max"||i.text=="AL.Math.sqrt"||i.text=="AL.Math.pow"||i.text=="AL.Math.floor"||i.text=="AL.Math.ceil"||i.text=="AL.Math.round"||i.text=="AL.String.length"||i.text=="AL.String.upper"||i.text=="AL.String.lower"||i.text=="AL.String.contains"||i.text=="AL.String.startsWith"||i.text=="AL.String.endsWith"||i.text=="AL.String.replace")?1-(int)i.arg:-(int)i.arg;break;
+        case Op::UiCall:if(i.arg<0||i.arg>6)throw Error("Invalid UI call argument count");need=(int)i.arg;delta=(i.text=="getInt"||i.text=="collides"||i.text=="AL.Core.version"||i.text=="AL.Core.toString"||i.text=="AL.Math.sign"||i.text=="AL.Math.abs"||i.text=="AL.Math.min"||i.text=="AL.Math.max"||i.text=="AL.Math.sqrt"||i.text=="AL.Math.pow"||i.text=="AL.Math.floor"||i.text=="AL.Math.ceil"||i.text=="AL.Math.round"||i.text=="AL.String.length"||i.text=="AL.String.upper"||i.text=="AL.String.lower"||i.text=="AL.String.contains"||i.text=="AL.String.startsWith"||i.text=="AL.String.endsWith"||i.text=="AL.String.replace"||i.text=="AL.String.isEmpty"||i.text=="AL.String.indexOf"||i.text=="AL.String.lastIndexOf"||i.text=="AL.String.repeat"||i.text=="AL.Collections.size"||i.text=="AL.Collections.copy"||i.text=="AL.Collections.contains"||i.text=="AL.Collections.indexOf"||i.text=="AL.Collections.append"||i.text=="AL.Collections.removeAt"||i.text=="AL.Collections.clear"||i.text=="AL.Files.exists"||i.text=="AL.Files.readText"||i.text=="AL.Files.size"||i.text=="AL.Files.delete"||i.text=="AL.Files.writeText"||i.text=="AL.Files.appendText"||i.text=="AL.System.platform"||i.text=="AL.System.uptimeMillis"||i.text=="AL.System.randomInt"||i.text=="AL.Network.resolve"||i.text=="AL.Network.canConnect"||i.text=="AL.Database.put"||i.text=="AL.Database.get"||i.text=="AL.Database.contains"||i.text=="AL.Database.remove"||i.text=="AL.Audio.isSupported")?1-(int)i.arg:-(int)i.arg;break;
         case Op::Call:{
           if(i.arg<=0||(uint64_t)i.arg>=functions.size())throw Error("Invalid call target");
           const auto& target=functions[(size_t)i.arg];need=(int)target.parameterCount+(target.ownerClassId>=0?1:0);delta=(target.returnType==Type::Void?0:1)-need;break;
@@ -625,6 +698,106 @@ static bool boolean(const Value& v){if(auto x=std::get_if<bool>(&v))return *x;th
 static int64_t checkedAdd(int64_t a,int64_t b){int64_t r;if(__builtin_add_overflow(a,b,&r))throw Error("Integer overflow");return r;}
 static int64_t checkedSub(int64_t a,int64_t b){int64_t r;if(__builtin_sub_overflow(a,b,&r))throw Error("Integer overflow");return r;}
 static int64_t checkedMul(int64_t a,int64_t b){int64_t r;if(__builtin_mul_overflow(a,b,&r))throw Error("Integer overflow");return r;}
+
+namespace fs = std::filesystem;
+static fs::path sandboxRoot() {
+  const char* configured=std::getenv("ALVM_DATA_DIR");
+  fs::path root=configured&&*configured?fs::path(configured):(fs::current_path()/".alvm-data");
+  std::error_code ec;fs::create_directories(root,ec);if(ec)throw Error("Cannot create AL data sandbox: "+ec.message());
+  fs::path canonical=fs::weakly_canonical(root,ec);if(ec)throw Error("Cannot resolve AL data sandbox: "+ec.message());return canonical;
+}
+static bool safeRelativePath(const std::string& value) {
+  if(value.empty()||value.size()>240||value.front()=='/'||value.find('\\')!=std::string::npos)return false;
+  size_t start=0;
+  while(start<value.size()){
+    size_t end=value.find('/',start);std::string part=value.substr(start,end==std::string::npos?std::string::npos:end-start);
+    if(part.empty()||part=="."||part=="..")return false;
+    for(unsigned char ch:part)if(!((ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||(ch>='0'&&ch<='9')||ch=='_'||ch=='-'||ch=='.'))return false;
+    if(end==std::string::npos)break;start=end+1;
+  }
+  return true;
+}
+static bool isWithin(const fs::path& root,const fs::path& candidate) {
+  auto r=root.begin(),c=candidate.begin();for(;r!=root.end()&&c!=candidate.end();++r,++c)if(*r!=*c)return false;return r==root.end();
+}
+static fs::path sandboxPath(const std::string& value,bool createParent=false) {
+  if(!safeRelativePath(value))throw Error("AL path must be a safe relative path without '.' or '..' segments");
+  fs::path root=sandboxRoot(),candidate=root/fs::path(value),parent=candidate.parent_path();std::error_code ec;
+  if(createParent){fs::create_directories(parent,ec);if(ec)throw Error("Cannot create AL data directory: "+ec.message());}
+  fs::path canonicalParent=fs::weakly_canonical(parent,ec);if(ec||!isWithin(root,canonicalParent))throw Error("AL path escapes the data sandbox");
+  fs::path result=canonicalParent/candidate.filename();
+  if(fs::exists(result,ec)){if(ec)throw Error("Cannot inspect AL file path");fs::path resolved=fs::canonical(result,ec);if(ec||!isWithin(root,resolved))throw Error("AL path resolves outside the data sandbox");return resolved;}
+  return result;
+}
+static std::string hexEncode(const std::string& input) {
+  static const char* digits="0123456789abcdef";std::string output;output.reserve(input.size()*2);
+  for(unsigned char byte:input){output.push_back(digits[byte>>4]);output.push_back(digits[byte&15]);}return output;
+}
+static std::string hexDecode(const std::string& input) {
+  if(input.size()%2)throw Error("Corrupt AL database record");std::string output;output.reserve(input.size()/2);
+  auto digit=[](char ch)->int{if(ch>='0'&&ch<='9')return ch-'0';if(ch>='a'&&ch<='f')return ch-'a'+10;if(ch>='A'&&ch<='F')return ch-'A'+10;return -1;};
+  for(size_t i=0;i<input.size();i+=2){int a=digit(input[i]),b=digit(input[i+1]);if(a<0||b<0)throw Error("Corrupt AL database record");output.push_back((char)((a<<4)|b));}return output;
+}
+static std::map<std::string,std::string> readDatabase(const std::string& name) {
+  if(!safeRelativePath(name)||name.find('/')!=std::string::npos)throw Error("AL.Database name must be one safe path segment");
+  fs::path file=sandboxPath("database/"+name+".aldb",false);std::map<std::string,std::string> values;
+  std::ifstream input(file,std::ios::binary);if(!input)return values;
+  std::string line;size_t bytes=0;while(std::getline(input,line)){bytes+=line.size()+1;if(bytes>4*1024*1024)throw Error("AL database exceeds 4 MiB");size_t split=line.find('=');if(split==std::string::npos)throw Error("Corrupt AL database record");values[hexDecode(line.substr(0,split))]=hexDecode(line.substr(split+1));}return values;
+}
+static void writeDatabase(const std::string& name,const std::map<std::string,std::string>& values) {
+  fs::path file=sandboxPath("database/"+name+".aldb",true),temporary=file;temporary+=".tmp";
+  std::ofstream output(temporary,std::ios::binary|std::ios::trunc);if(!output)throw Error("Cannot write AL database");
+  size_t bytes=0;for(const auto& entry:values){std::string line=hexEncode(entry.first)+"="+hexEncode(entry.second)+"\n";bytes+=line.size();if(bytes>4*1024*1024)throw Error("AL database exceeds 4 MiB");output.write(line.data(),(std::streamsize)line.size());}
+  output.flush();if(!output)throw Error("Failed writing AL database");output.close();std::error_code ec;fs::rename(temporary,file,ec);if(ec){fs::remove(file,ec);ec.clear();fs::rename(temporary,file,ec);}if(ec)throw Error("Cannot commit AL database: "+ec.message());
+}
+static std::string resolveNetworkHost(const std::string& host) {
+#if defined(_WIN32)
+  (void)host;throw Error("AL.Network.resolve is not available in this Windows build");
+#else
+  if(host.empty()||host.size()>253)throw Error("AL.Network host is invalid");
+  addrinfo hints{};hints.ai_family=AF_UNSPEC;hints.ai_socktype=SOCK_STREAM;addrinfo* result=nullptr;
+  int status=getaddrinfo(host.c_str(),"0",&hints,&result);if(status!=0||!result)throw Error("AL.Network could not resolve host");
+  char address[NI_MAXHOST]{};int rc=getnameinfo(result->ai_addr,(socklen_t)result->ai_addrlen,address,sizeof(address),nullptr,0,NI_NUMERICHOST);freeaddrinfo(result);
+  if(rc!=0)throw Error("AL.Network could not format resolved address");return address;
+#endif
+}
+static bool networkCanConnect(const std::string& host,int64_t port,int64_t timeoutMs) {
+#if defined(_WIN32)
+  (void)host;(void)port;(void)timeoutMs;throw Error("AL.Network.canConnect is not available in this Windows build");
+#else
+  if(port<1||port>65535||timeoutMs<1||timeoutMs>30000)throw Error("AL.Network port must be 1..65535 and timeout must be 1..30000 ms");
+  if(host.empty()||host.size()>253)throw Error("AL.Network host is invalid");
+  addrinfo hints{};hints.ai_family=AF_UNSPEC;hints.ai_socktype=SOCK_STREAM;addrinfo* result=nullptr;std::string service=std::to_string(port);
+  if(getaddrinfo(host.c_str(),service.c_str(),&hints,&result)!=0)return false;
+  bool connected=false;
+  for(addrinfo* item=result;item&&!connected;item=item->ai_next){
+    int fd=socket(item->ai_family,item->ai_socktype,item->ai_protocol);if(fd<0)continue;
+    int flags=fcntl(fd,F_GETFL,0);if(flags<0||fcntl(fd,F_SETFL,flags|O_NONBLOCK)<0){close(fd);continue;}
+    int rc=connect(fd,item->ai_addr,(socklen_t)item->ai_addrlen);
+    if(rc==0)connected=true;
+    else if(errno==EINPROGRESS){pollfd descriptor{};descriptor.fd=fd;descriptor.events=POLLOUT;int ready=poll(&descriptor,1,(int)timeoutMs);if(ready>0){int errorCode=0;socklen_t size=sizeof(errorCode);if(getsockopt(fd,SOL_SOCKET,SO_ERROR,&errorCode,&size)==0&&errorCode==0)connected=true;}}
+    close(fd);
+  }
+  freeaddrinfo(result);return connected;
+#endif
+}
+static int64_t uptimeMillis() {
+  static const auto started=std::chrono::steady_clock::now();
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-started).count();
+}
+static std::string platformName() {
+#if defined(__ANDROID__)
+  return "android";
+#elif defined(_WIN32)
+  return "windows";
+#elif defined(__APPLE__)
+  return "macos";
+#elif defined(__linux__)
+  return "linux";
+#else
+  return "unknown";
+#endif
+}
 struct UiElement { std::string kind,id,text,callback; int64_t x=0,y=0,w=0,h=0,color=0xFFFFFFFF; };
 static std::map<std::string,double> activeUiVelocityY;
 static std::map<std::string,double> activeUiPhysicsY;
@@ -734,6 +907,35 @@ static void execute(const BytecodeProgram& program,const std::string& entryName=
             if(!std::isfinite(rounded)||rounded<lowerInclusive||rounded>=upperExclusive)throw Error("AL.Math rounding result is outside int range");
             stack.emplace_back((int64_t)rounded);
           }
+          else if(i.text=="AL.Math.clamp") {
+            Value value=sameNumeric(0),low=sameNumeric(1),high=sameNumeric(2);
+            if(value.index()!=low.index()||value.index()!=high.index())throw Error("AL.Math.clamp operand type mismatch");
+            if(auto v=std::get_if<int64_t>(&value)){auto lo=std::get<int64_t>(low),hi=std::get<int64_t>(high);if(lo>hi)throw Error("AL.Math.clamp minimum exceeds maximum");stack.emplace_back(std::max(lo,std::min(*v,hi)));}
+            else if(auto v=std::get_if<float>(&value)){auto lo=std::get<float>(low),hi=std::get<float>(high);if(lo>hi)throw Error("AL.Math.clamp minimum exceeds maximum");stack.emplace_back(std::max(lo,std::min(*v,hi)));}
+            else {auto v=std::get<double>(value),lo=std::get<double>(low),hi=std::get<double>(high);if(lo>hi)throw Error("AL.Math.clamp minimum exceeds maximum");stack.emplace_back(std::max(lo,std::min(v,hi)));}
+          } else if(i.text=="AL.Math.sign") {
+            Value value=sameNumeric(0);int sign=0;
+            if(auto v=std::get_if<int64_t>(&value))sign=(*v>0)-(*v<0);
+            else if(auto v=std::get_if<float>(&value))sign=(*v>0)-(*v<0);
+            else {double v=std::get<double>(value);sign=(v>0)-(v<0);}
+            stack.emplace_back((int64_t)sign);
+          } else if(i.text.rfind("AL.Math.",0)==0 && args.size()>=1) {
+            double value=asDouble(0),result=0.0;
+            if(i.text=="AL.Math.sin")result=std::sin(value);
+            else if(i.text=="AL.Math.cos")result=std::cos(value);
+            else if(i.text=="AL.Math.tan")result=std::tan(value);
+            else if(i.text=="AL.Math.asin")result=std::asin(value);
+            else if(i.text=="AL.Math.acos")result=std::acos(value);
+            else if(i.text=="AL.Math.atan")result=std::atan(value);
+            else if(i.text=="AL.Math.log")result=std::log(value);
+            else if(i.text=="AL.Math.log10")result=std::log10(value);
+            else if(i.text=="AL.Math.exp")result=std::exp(value);
+            else if(i.text=="AL.Math.radians")result=value*3.14159265358979323846/180.0;
+            else if(i.text=="AL.Math.degrees")result=value*180.0/3.14159265358979323846;
+            else if(i.text=="AL.Math.atan2")result=std::atan2(value,asDouble(1));
+            else throw Error("Unknown AL.Math API: "+i.text);
+            if(!std::isfinite(result))throw Error("AL.Math result is not finite");stack.emplace_back(result);
+          }
           else throw Error("Unknown AL.Math API: "+i.text);
         }
         else if(i.text.rfind("AL.String.",0)==0) {
@@ -751,10 +953,73 @@ static void execute(const BytecodeProgram& program,const std::string& entryName=
             const auto search=asString(1),replacement=asString(2);std::string result=value;
             if(!search.empty()){size_t at=0;while((at=result.find(search,at))!=std::string::npos){result.replace(at,search.size(),replacement);at+=replacement.size();}}
             stack.emplace_back(std::move(result));
+          } else if(i.text=="AL.String.trim"){
+            size_t first=value.find_first_not_of(" \t\n\r\f\v");if(first==std::string::npos)stack.emplace_back(std::string());else{size_t last=value.find_last_not_of(" \t\n\r\f\v");stack.emplace_back(value.substr(first,last-first+1));}
+          } else if(i.text=="AL.String.isEmpty")stack.emplace_back(value.empty());
+          else if(i.text=="AL.String.indexOf"||i.text=="AL.String.lastIndexOf"){
+            std::string needle=asString(1);size_t at=i.text=="AL.String.indexOf"?value.find(needle):value.rfind(needle);stack.emplace_back(at==std::string::npos?(int64_t)-1:(int64_t)at);
+          } else if(i.text=="AL.String.repeat"){
+            int64_t count=integer(args[1]);if(count<0||count>100000||value.size()*(uint64_t)count>1000000)throw Error("AL.String.repeat result exceeds its safety limit");std::string result;result.reserve(value.size()*(size_t)count);for(int64_t n=0;n<count;++n)result+=value;stack.emplace_back(std::move(result));
           } else throw Error("Unknown AL.String API: "+i.text);
         }
-        else {
-        auto asString=[&](size_t n)->std::string{if(n>=args.size()||!std::holds_alternative<std::string>(args[n]))throw Error("UI API expected string argument");return std::get<std::string>(args[n]);};
+        else if(i.text.rfind("AL.Core.",0)==0) {
+          if(i.text=="AL.Core.version")stack.emplace_back(std::string("ALVM 1.0.0"));
+          else if(i.text=="AL.Core.toString")stack.emplace_back(show(args[0]));
+          else if(i.text=="AL.Core.assert"){if(!boolean(args[0]))throw Error("AL assertion failed: "+std::get<std::string>(args[1]));}
+          else throw Error("Unknown AL.Core API: "+i.text);
+        }
+        else if(i.text.rfind("AL.Collections.",0)==0) {
+          auto arrayAt=[&](size_t n)->ArrayPtr{if(n>=args.size())throw Error("AL.Collections missing array argument");auto p=std::get_if<ArrayPtr>(&args[n]);if(!p||!*p)throw Error("AL.Collections expected array");return *p;};
+          ArrayPtr array=arrayAt(0);
+          if(i.text=="AL.Collections.size")stack.emplace_back((int64_t)array->items.size());
+          else if(i.text=="AL.Collections.copy"){auto copy=std::make_shared<Array>();copy->items=array->items;copy->elementKind=array->elementKind;stack.emplace_back(copy);}
+          else if(i.text=="AL.Collections.contains"||i.text=="AL.Collections.indexOf"){
+            int64_t found=-1;for(size_t n=0;n<array->items.size();++n)if(array->items[n]==args[1]){found=(int64_t)n;break;}
+            if(i.text=="AL.Collections.contains")stack.emplace_back(found>=0);else stack.emplace_back(found);
+          } else if(i.text=="AL.Collections.append"){
+            const Value& value=args[1];if(array->elementKind==std::numeric_limits<size_t>::max())array->elementKind=value.index();if(value.index()!=array->elementKind)throw Error("AL.Collections.append element type mismatch");
+            if(array->items.size()>=100000)throw Error("AL.Collections array limit exceeded");array->items.push_back(value);stack.emplace_back(array);
+          } else if(i.text=="AL.Collections.removeAt"){
+            int64_t index=asInt(1);if(index<0||(uint64_t)index>=array->items.size())throw Error("AL.Collections.removeAt index out of bounds");array->items.erase(array->items.begin()+index);stack.emplace_back(array);
+          } else if(i.text=="AL.Collections.set"){
+            int64_t index=asInt(1);if(index<0||(uint64_t)index>=array->items.size())throw Error("AL.Collections.set index out of bounds");if(args[2].index()!=array->elementKind)throw Error("AL.Collections.set element type mismatch");array->items[(size_t)index]=args[2];
+          } else if(i.text=="AL.Collections.clear"){array->items.clear();stack.emplace_back(array);}
+          else throw Error("Unknown AL.Collections API: "+i.text);
+        }
+        else if(i.text.rfind("AL.Files.",0)==0) {
+          std::string relative=std::get<std::string>(args[0]);
+          if(i.text=="AL.Files.exists"){fs::path file=sandboxPath(relative,false);std::error_code ec;stack.emplace_back(fs::is_regular_file(file,ec)&&!ec);}
+          else if(i.text=="AL.Files.readText"){fs::path file=sandboxPath(relative,false);std::ifstream input(file,std::ios::binary);if(!input)throw Error("AL.Files.readText cannot open file");std::string value((std::istreambuf_iterator<char>(input)),{});if(value.size()>1000000)throw Error("AL.Files file exceeds 1 MiB");stack.emplace_back(std::move(value));}
+          else if(i.text=="AL.Files.writeText"||i.text=="AL.Files.appendText"){
+            fs::path file=sandboxPath(relative,true);const std::string& content=std::get<std::string>(args[1]);if(content.size()>1000000)throw Error("AL.Files write exceeds 1 MiB");
+            std::ofstream output(file,std::ios::binary|(i.text=="AL.Files.appendText"?std::ios::app:std::ios::trunc));if(!output)throw Error("AL.Files cannot write file");output.write(content.data(),(std::streamsize)content.size());output.flush();if(!output)throw Error("AL.Files write failed");stack.emplace_back(true);
+          } else if(i.text=="AL.Files.delete"){fs::path file=sandboxPath(relative,false);std::error_code ec;bool deleted=fs::remove(file,ec);if(ec)throw Error("AL.Files delete failed");stack.emplace_back(deleted);}
+          else if(i.text=="AL.Files.size"){fs::path file=sandboxPath(relative,false);std::error_code ec;auto size=fs::file_size(file,ec);if(ec||size>1000000)throw Error("AL.Files.size cannot inspect file");stack.emplace_back((int64_t)size);}
+          else throw Error("Unknown AL.Files API: "+i.text);
+        }
+        else if(i.text.rfind("AL.System.",0)==0) {
+          if(i.text=="AL.System.platform")stack.emplace_back(platformName());
+          else if(i.text=="AL.System.uptimeMillis")stack.emplace_back(uptimeMillis());
+          else if(i.text=="AL.System.randomInt"){int64_t low=asInt(0),high=asInt(1);if(low>high)throw Error("AL.System.randomInt minimum exceeds maximum");static thread_local std::mt19937_64 random(std::random_device{}());std::uniform_int_distribution<int64_t> distribution(low,high);stack.emplace_back(distribution(random));}
+          else throw Error("Unknown AL.System API: "+i.text);
+        }
+        else if(i.text.rfind("AL.Network.",0)==0) {
+          if(i.text=="AL.Network.resolve")stack.emplace_back(resolveNetworkHost(std::get<std::string>(args[0])));
+          else if(i.text=="AL.Network.canConnect")stack.emplace_back(networkCanConnect(std::get<std::string>(args[0]),integer(args[1]),integer(args[2])));
+          else throw Error("Unknown AL.Network API: "+i.text);
+        }
+        else if(i.text.rfind("AL.Database.",0)==0) {
+          const std::string& name=std::get<std::string>(args[0]);const std::string& key=std::get<std::string>(args[1]);auto values=readDatabase(name);
+          if(i.text=="AL.Database.put"){values[key]=std::get<std::string>(args[2]);writeDatabase(name,values);stack.emplace_back(true);}
+          else if(i.text=="AL.Database.get"){auto it=values.find(key);stack.emplace_back(it==values.end()?std::get<std::string>(args[2]):it->second);}
+          else if(i.text=="AL.Database.contains")stack.emplace_back(values.find(key)!=values.end());
+          else if(i.text=="AL.Database.remove"){size_t removed=values.erase(key);if(removed)writeDatabase(name,values);stack.emplace_back(removed!=0);}
+          else throw Error("Unknown AL.Database API: "+i.text);
+        }
+        else if(i.text=="AL.Audio.isSupported")stack.emplace_back(false);
+        else if(i.text.rfind("UI.",0)==0) {
+          i.text=i.text.substr(3);
+          auto asString=[&](size_t n)->std::string{if(n>=args.size()||!std::holds_alternative<std::string>(args[n]))throw Error("UI API expected string argument");return std::get<std::string>(args[n]);};
         auto asInt=[&](size_t n)->int64_t{if(n>=args.size())throw Error("UI API missing integer argument");return integer(args[n]);};
         auto asDouble=[&](size_t n)->double{if(n>=args.size()||!std::holds_alternative<double>(args[n]))throw Error("UI API expected double argument");return std::get<double>(args[n]);};
         auto findElement=[&](const std::string& id)->UiElement*{for(auto& e:activeUiElements)if(e.id==id)return &e;return nullptr;};
@@ -872,4 +1137,4 @@ static void execute(const BytecodeProgram& program,const std::string& entryName=
 }
 } // namespace al
 
-int main(int argc,char** argv){try{if(argc<3){std::cerr<<"Usage: alvm compile <file.al> [-o file.room] | run <file.room> | disasm <file.room>\n";return 2;}std::string command=argv[1],input=argv[2];if(command=="compile"){std::ifstream f(input);if(!f)throw al::Error("Cannot open source file");std::string source((std::istreambuf_iterator<char>(f)),{});al::Program program=al::Parser(source).parse();al::SemanticAnalyzer().analyze(program);auto ir=al::IRGenerator().generate(program);auto bc=al::BytecodeLowerer().lower(ir);std::string output=input;auto dot=output.find_last_of('.');if(dot!=std::string::npos)output.resize(dot);output+=".room";for(int i=3;i+1<argc;++i)if(std::string(argv[i])=="-o")output=argv[i+1];al::saveRoom(output,bc);std::cout<<"Compiled "<<output<<" ("<<bc.functions.size()<<" functions, "<<bc.classes.size()<<" classes)\n";}else if(command=="run"){al::execute(al::loadRoom(input));}else if(command=="ui"){auto program=al::loadRoom(input);al::execute(program);std::cout<<al::uiJson()<<'\\n';}else if(command=="ui-event"){if(argc<5||((argc-3)%2)!=0)throw al::Error("Usage: alvm ui-event <file.room> <handler> <button-id> [<handler> <button-id> ...]");auto program=al::loadRoom(input);al::execute(program);for(int event=3;event+1<argc;event+=2)al::execute(program,argv[event],argv[event+1]);std::cout<<al::uiJson()<<'\\n';}else if(command=="disasm"){auto bc=al::loadRoom(input);al::verify(bc);for(const auto& cls:bc.classes)std::cout<<"class "<<cls.name<<" fields="<<cls.fieldTypes.size()<<'\n';for(const auto& fn:bc.functions){std::cout<<"function "<<fn.name<<" locals="<<fn.localCount<<" params="<<fn.parameterCount<<'\n';for(size_t i=0;i<fn.code.size();++i)std::cout<<i<<": op="<<(int)fn.code[i].op<<" arg="<<fn.code[i].arg<<(fn.code[i].text.empty()?"":" text=\""+fn.code[i].text+"\"")<<'\n';}}else throw al::Error("Unknown command: "+command);return 0;}catch(const std::exception& e){std::cerr<<"AL error: "<<e.what()<<'\n';return 1;}}
+int main(int argc,char** argv){try{if(argc<3){std::cerr<<"Usage: alvm compile <file.al> [-o file.room] | link <entry.al> <module.al>... -o file.room | run <file.room> | disasm <file.room>\\n";return 2;}std::string command=argv[1],input=argv[2];if(command=="link"){std::string output;std::vector<std::string> files;for(int index=2;index<argc;++index){std::string argument=argv[index];if(argument=="-o"){if(index+1>=argc)throw al::Error("link requires an output path after -o");output=argv[++index];}else files.push_back(argument);}if(files.size()<2)throw al::Error("alvm link requires an entry .al file and at least one module .al file");if(output.empty())throw al::Error("alvm link requires -o <output.room>");std::string source;for(const auto& file:files){std::ifstream stream(file,std::ios::binary);if(!stream)throw al::Error("Cannot open AL module: "+file);source+="\\n/* AL module: "+file+" */\\n";source.append(std::istreambuf_iterator<char>(stream),{});source+="\\n";}al::Program program=al::Parser(source).parse();al::SemanticAnalyzer().analyze(program);auto ir=al::IRGenerator().generate(program);auto bc=al::BytecodeLowerer().lower(ir);al::saveRoom(output,bc);std::cout<<"Linked "<<files.size()<<" AL source units into "<<output<<" ("<<bc.functions.size()<<" functions, "<<bc.classes.size()<<" classes)\\n";}else if(command=="compile"){std::ifstream f(input);if(!f)throw al::Error("Cannot open source file");std::string source((std::istreambuf_iterator<char>(f)),{});al::Program program=al::Parser(source).parse();al::SemanticAnalyzer().analyze(program);auto ir=al::IRGenerator().generate(program);auto bc=al::BytecodeLowerer().lower(ir);std::string output=input;auto dot=output.find_last_of('.');if(dot!=std::string::npos)output.resize(dot);output+=".room";for(int i=3;i+1<argc;++i)if(std::string(argv[i])=="-o")output=argv[i+1];al::saveRoom(output,bc);std::cout<<"Compiled "<<output<<" ("<<bc.functions.size()<<" functions, "<<bc.classes.size()<<" classes)\n";}else if(command=="run"){al::execute(al::loadRoom(input));}else if(command=="ui"){auto program=al::loadRoom(input);al::execute(program);std::cout<<al::uiJson()<<'\\n';}else if(command=="ui-event"){if(argc<5||((argc-3)%2)!=0)throw al::Error("Usage: alvm ui-event <file.room> <handler> <button-id> [<handler> <button-id> ...]");auto program=al::loadRoom(input);al::execute(program);for(int event=3;event+1<argc;event+=2)al::execute(program,argv[event],argv[event+1]);std::cout<<al::uiJson()<<'\\n';}else if(command=="disasm"){auto bc=al::loadRoom(input);al::verify(bc);for(const auto& cls:bc.classes)std::cout<<"class "<<cls.name<<" fields="<<cls.fieldTypes.size()<<'\n';for(const auto& fn:bc.functions){std::cout<<"function "<<fn.name<<" locals="<<fn.localCount<<" params="<<fn.parameterCount<<'\n';for(size_t i=0;i<fn.code.size();++i)std::cout<<i<<": op="<<(int)fn.code[i].op<<" arg="<<fn.code[i].arg<<(fn.code[i].text.empty()?"":" text=\""+fn.code[i].text+"\"")<<'\n';}}else throw al::Error("Unknown command: "+command);return 0;}catch(const std::exception& e){std::cerr<<"AL error: "<<e.what()<<'\n';return 1;}}
