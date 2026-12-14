@@ -30,7 +30,7 @@ termux-reload-settings
 
 Then open Android Settings → Apps → ALVM Studio → Permissions → Additional permissions and grant **Run commands in Termux environment**. In Android Settings → Apps → Termux → Permissions, allow shared-storage access. On Android 11 and newer, grant **All files access** when the OS requires it. Termux's `termux-setup-storage` command must also complete successfully.
 
-**Security note:** Termux requires `allow-external-apps=true` for this integration. That setting permits apps granted Termux's Run Command permission to execute commands in the Termux environment. Grant that permission to ALVM Studio only when the installed app is trusted.
+On phones that aggressively stop background apps, set Termux battery usage to **Unrestricted** (or disable battery optimisation for Termux) so Android does not stop Gradle during a long build. Termux documents this as device-dependent.\n\n**Security note:** Termux requires `allow-external-apps=true` for this integration. That setting permits apps granted Termux's Run Command permission to execute commands in the Termux environment. Grant that permission to ALVM Studio only when the installed app is trusted.
 
 Return to ALVM Studio → Convert to APK → **Prepare Termux build tools**. This runs the bundled setup script in Termux. It installs OpenJDK 21, the Android command-line tools, Android SDK Platform 35, Build Tools 35.0.0 and Termux-native Android packaging utilities. The initial SDK and Gradle downloads require an internet connection and several gigabytes of free storage.
 
