@@ -746,7 +746,6 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void showApkConversionDialog(DocumentFile file) {
     private void registerTermuxBuildResultReceiver() {
         termuxBuildResultReceiver = new BroadcastReceiver() {
             @Override
