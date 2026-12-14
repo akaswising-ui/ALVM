@@ -246,7 +246,7 @@ if [[ "$STDLIB_ACTUAL" != "$STDLIB_EXPECTED" ]]; then
 fi
 
 ALVM_DATA_DIR="$TMP/native-data-cpp" "$BIN" compile "$ROOT/examples/native_modules.al" -o "$TMP/native-modules.room"
-NATIVE_EXPECTED="$(printf 'ALVM 1.0.0\n42\n10\n-1\n0\nALVM\n2\n12\nALALAL\ntrue\n4\ntrue\n9\n3\n0\ntrue\ntrue\nhello-alvm\n10\ntrue\ntrue\ntrue\nhello-db\ntrue\ntrue\nfalse\nlinux\n5\ntrue\nfalse\nfalse')"
+NATIVE_EXPECTED="$(printf 'ALVM 1.0.0\n42\n10\n-1\n0\ntrue\nALVM\n2\n12\nALALAL\ntrue\n4\ntrue\n9\n3\n0\ntrue\ntrue\nhello-alvm\n10\ntrue\ntrue\ntrue\nhello-db\ntrue\ntrue\nfalse\nlinux\n5\ntrue\nfalse\nfalse')"
 NATIVE_ACTUAL="$(ALVM_DATA_DIR="$TMP/native-data-cpp" "$BIN" run "$TMP/native-modules.room")"
 if [[ "$NATIVE_ACTUAL" != "$NATIVE_EXPECTED" ]]; then
   "$BIN" disasm "$TMP/native-modules.room" >&2
