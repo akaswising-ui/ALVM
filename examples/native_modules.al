@@ -46,10 +46,9 @@ room NativeModules {
         AL.print(AL.String.isEmpty(AL.Network.resolve("localhost")));
         AL.print(AL.Audio.isSupported());
 
-        AL.UI.screen("AL Native Modules");
+        AL.Game.game("AL Native Game");
         AL.UI.text("status", "Ready");
         AL.Graphics.rect("box", 10, 20, 30, 40, 4294901760);
-        AL.Game.game("AL Native Game");
         AL.Game.touchArea("touch", 0, 0, 100, 100, "onTouch");
     }
 
