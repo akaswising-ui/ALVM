@@ -691,8 +691,10 @@ fn sandbox_path(value: &str, create_parent: bool) -> RtResult<PathBuf> {
         let resolved = fs::canonicalize(&candidate).map_err(|_| RuntimeError("Cannot resolve AL file path".into()))?;
         if !resolved.starts_with(&root) { return error("AL path resolves outside the data sandbox"); }
         Ok(resolved)
-    } else {
+    } else if parent.exists() {
         Ok(canonical_parent.join(candidate.file_name().ok_or_else(|| RuntimeError("Invalid AL file name".into()))?))
+    } else {
+        Ok(candidate)
     }
 }
 fn hex_encode(value: &str) -> String {
