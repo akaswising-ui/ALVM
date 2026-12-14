@@ -7,7 +7,7 @@ room NativeModules {
         AL.print(AL.Math.clamp(14, 0, 10));
         AL.print(AL.Math.sign(-9));
         AL.print(AL.Math.sin(0.0));
-        AL.print(AL.Math.radians(180.0));
+        AL.print(AL.Math.radians(180.0) > 3.14);
 
         AL.print(AL.String.trim("   ALVM  "));
         AL.print(AL.String.indexOf("ALVM Studio", "VM"));
