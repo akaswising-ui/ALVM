@@ -35,6 +35,9 @@ command -v java >/dev/null 2>&1 || fail "Java is missing. In ALVM Studio choose 
 command -v curl >/dev/null 2>&1 || fail "curl is missing. In Termux run: pkg install curl"
 command -v unzip >/dev/null 2>&1 || fail "unzip is missing. In Termux run: pkg install unzip"
 command -v aapt2 >/dev/null 2>&1 || fail "Termux aapt2 is missing. Run the Termux build-tools setup again."
+command -v apksigner >/dev/null 2>&1 || fail "Termux apksigner is missing. Run the Termux build-tools setup again."
+command -v zipalign >/dev/null 2>&1 || fail "Termux zipalign is missing. Install the Termux aapt package and rerun setup."
+command -v d8 >/dev/null 2>&1 || fail "Termux D8 is missing. Install the Termux d8 package and rerun setup."
 
 ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
 [ -f "$ANDROID_JAR" ] || fail "Android SDK Platform 35 is missing. Run PREPARE TERMUX BUILD TOOLS in ALVM Studio."
@@ -106,10 +109,16 @@ unzip -t "$BUILT_APK" >/dev/null || fail "Generated APK failed ZIP integrity ver
 unzip -Z1 "$BUILT_APK" | grep -qx 'AndroidManifest.xml' || fail "APK is missing AndroidManifest.xml."
 unzip -Z1 "$BUILT_APK" | grep -qx 'classes.dex' || fail "APK is missing classes.dex."
 unzip -Z1 "$BUILT_APK" | grep -qx 'assets/main.room' || fail "APK is missing compiled AL bytecode."
+unzip -Z1 "$BUILT_APK" | grep -Eq '^lib/(arm64-v8a|armeabi-v7a)/libalvm\\.so$' || fail "APK is missing the ABI-matched ALVM native runtime library."
+zipalign -c -v 4 "$BUILT_APK" >/dev/null || fail "APK ZIP alignment verification failed."
+apksigner verify --verbose "$BUILT_APK" >/dev/null || fail "APK signature verification failed."
 
 OUTPUT_APK="$OUTPUT_DIR/$APK_NAME"
-cp "$BUILT_APK" "$OUTPUT_APK"
-chmod 644 "$OUTPUT_APK"
+TEMP_OUTPUT="$OUTPUT_APK.tmp"
+rm -f "$TEMP_OUTPUT"
+cp "$BUILT_APK" "$TEMP_OUTPUT"
+chmod 644 "$TEMP_OUTPUT"
+mv -f "$TEMP_OUTPUT" "$OUTPUT_APK"
 APK_HASH="$(sha256sum "$OUTPUT_APK" | awk '{print $1}')"
 
 echo
