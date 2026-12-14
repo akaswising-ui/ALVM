@@ -56,7 +56,9 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.zip.ZipEntry;
@@ -109,6 +111,11 @@ public class MainActivity extends Activity {
     private String pendingSource = "";
     private boolean compiled = false;
     private Dialog nativeUiDialog;
+    private Game2DView nativeGameView;
+    private TextView nativeUiHeading;
+    private final Map<String, TextView> nativeUiTextViews = new HashMap<>();
+    private final Map<String, Button> nativeUiButtons = new HashMap<>();
+    private String nativeUiStructureSignature = "";
     private byte[] pendingAlPackage;
     private byte[] pendingAndroidProject;
     private boolean buildDirectlyWithTermux = false;
@@ -425,6 +432,11 @@ public class MainActivity extends Activity {
     }
 
     private String runCiRuntime(String entryName, String eventValue, boolean renderNativeUi) {
+        return runCiRuntime(entryName, eventValue, renderNativeUi, false);
+    }
+
+    private String runCiRuntime(String entryName, String eventValue,
+                                boolean renderNativeUi, boolean keepExistingNativeUi) {
         if (ciRuntime == null) ciRuntime = new CiRuntimeHost(this);
         JSONObject result = ciRuntime.run(roomPath(), entryName, eventValue);
         lastRuntimeVersion = result.optString("runtimeVersion", lastRuntimeVersion);
@@ -434,7 +446,8 @@ public class MainActivity extends Activity {
                 ? "{\"title\":\"AL Application\",\"visible\":false,\"elements\":[]}"
                 : ui.toString();
         if (renderNativeUi && runtimeOk) publishNativeUi();
-        else hideNativeProgramUi();
+        else if (!keepExistingNativeUi && renderNativeUi) hideNativeProgramUi();
+        else if (!keepExistingNativeUi && !renderNativeUi) hideNativeProgramUi();
         if (!runtimeOk) {
             return "✕ " + result.optString("error", "CI Runtime execution failed.");
         }
@@ -1758,16 +1771,79 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> showNativeUi(json));
     }
 
+    private String nativeUiStructureSignature(JSONArray elements, boolean visible) {
+        StringBuilder signature = new StringBuilder(visible ? "visible" : "hidden");
+        for (int index = 0; index < elements.length(); index++) {
+            JSONObject item = elements.optJSONObject(index);
+            if (item == null) continue;
+            signature.append('|')
+                    .append(item.optString("kind", "")).append(':')
+                    .append(item.optString("id", "")).append(':')
+                    .append(item.optString("callback", ""));
+        }
+        return signature.toString();
+    }
+
+    private void refreshNativeUiFrame() {
+        final String json = lastRuntimeUiJson;
+        if (json == null || json.trim().isEmpty()) return;
+        runOnUiThread(() -> {
+            try {
+                JSONObject root = new JSONObject(json);
+                JSONArray elements = root.optJSONArray("elements");
+                if (elements == null) elements = new JSONArray();
+                boolean visible = root.optBoolean("visible", false);
+                String signature = nativeUiStructureSignature(elements, visible);
+                if (!visible || nativeUiDialog == null || !nativeUiDialog.isShowing()
+                        || !signature.equals(nativeUiStructureSignature)) {
+                    showNativeUi(json);
+                    return;
+                }
+
+                if (nativeUiHeading != null) {
+                    nativeUiHeading.setText(root.optString("title", "AL Application"));
+                }
+                if (nativeGameView != null) nativeGameView.setElements(elements);
+
+                for (int index = 0; index < elements.length(); index++) {
+                    JSONObject item = elements.optJSONObject(index);
+                    if (item == null) continue;
+                    String id = item.optString("id", "");
+                    String kind = item.optString("kind", "");
+                    if ("text".equals(kind)) {
+                        TextView label = nativeUiTextViews.get(id);
+                        if (label != null) label.setText(item.optString("text", ""));
+                    } else if ("button".equals(kind)) {
+                        Button button = nativeUiButtons.get(id);
+                        if (button != null) button.setText(item.optString("text", ""));
+                    }
+                }
+            } catch (Exception error) {
+                showOutputInWeb("Could not refresh AL game frame: " + error.getMessage(), "ERROR");
+            }
+        });
+    }
+
     private void showNativeUi(String json) {
         try {
             JSONObject root = new JSONObject(json);
             if (!root.optBoolean("visible", false)) {
                 if (nativeUiDialog != null && nativeUiDialog.isShowing()) nativeUiDialog.dismiss();
                 nativeUiDialog = null;
+                nativeGameView = null;
+                nativeUiHeading = null;
+                nativeUiTextViews.clear();
+                nativeUiButtons.clear();
+                nativeUiStructureSignature = "";
                 return;
             }
             JSONArray elements = root.optJSONArray("elements");
             if (elements == null) elements = new JSONArray();
+            nativeGameView = null;
+            nativeUiHeading = null;
+            nativeUiTextViews.clear();
+            nativeUiButtons.clear();
+            nativeUiStructureSignature = nativeUiStructureSignature(elements, true);
             LinearLayout content = new LinearLayout(this);
             content.setOrientation(LinearLayout.VERTICAL);
             content.setPadding(dp(18), dp(16), dp(18), dp(18));
@@ -1778,6 +1854,7 @@ public class MainActivity extends Activity {
             buttonGrid.setUseDefaultMargins(true);
 
             TextView heading = new TextView(this);
+            nativeUiHeading = heading;
             heading.setText(root.optString("title", "AL Application"));
             heading.setTextColor(Color.WHITE);
             heading.setTextSize(21);
@@ -1792,16 +1869,19 @@ public class MainActivity extends Activity {
                 if (item != null) {
                     String kind = item.optString("kind", "");
                     if ("rect".equals(kind) || "circle".equals(kind) || "line".equals(kind)
-                            || "drawText".equals(kind) || "sprite".equals(kind)) {
+                            || "drawText".equals(kind) || "sprite".equals(kind)
+                            || "touchArea".equals(kind)) {
                         hasGameCanvas = true;
                         break;
                     }
                 }
             }
             if (hasGameCanvas) {
-                Game2DView gameView = new Game2DView(this, elements, (callback, id, x, y) -> {
+                nativeGameView = new Game2DView(this, elements, (callback, id, x, y) -> {
                     try {
-                        String result = runCiRuntime(callback, "@touch|" + id + "|" + x + "|" + y);
+                        String result = runCiRuntime(
+                                callback, "@touch|" + id + "|" + x + "|" + y, false, true);
+                        refreshNativeUiFrame();
                         if (result != null && result.trim().length() > 0) {
                             showOutputInWeb(result, result.toLowerCase().contains("error")
                                     ? "RUNTIME ERROR" : "SUCCESS");
@@ -1813,7 +1893,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams gameParams = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(480));
                 gameParams.bottomMargin = dp(12);
-                content.addView(gameView, gameParams);
+                content.addView(nativeGameView, gameParams);
             }
 
             for (int index = 0; index < elements.length(); index++) {
@@ -1828,6 +1908,7 @@ public class MainActivity extends Activity {
                 } else if ("text".equals(kind)) {
                     TextView label = new TextView(this);
                     label.setTag(id);
+                    nativeUiTextViews.put(id, label);
                     label.setText(text);
                     label.setTextColor(Color.rgb(235, 241, 251));
                     label.setTextSize(25);
@@ -1854,14 +1935,15 @@ public class MainActivity extends Activity {
                     params.setMargins(dp(4), dp(4), dp(4), dp(4));
                     params.setGravity(Gravity.FILL);
                     buttonGrid.addView(button, params);
+                    nativeUiButtons.put(id, button);
                     button.setOnClickListener(view -> {
                         try {
-                            String result = runCiRuntime(callback, id);
+                            String result = runCiRuntime(callback, id, false, true);
+                            refreshNativeUiFrame();
                             if (result != null && result.trim().length() > 0) {
                                 showOutputInWeb(result, result.toLowerCase().contains("error")
                                         ? "RUNTIME ERROR" : "SUCCESS");
                             }
-                            if (!lastRuntimeUiJson.isEmpty()) showNativeUi(lastRuntimeUiJson);
                         } catch (Exception error) {
                             showOutputInWeb("AL UI event error: " + error.getMessage(), "RUNTIME ERROR");
                         }
@@ -1919,7 +2001,8 @@ public class MainActivity extends Activity {
                         || !nativeUiDialog.isShowing() || !callback.equals(gameLoopCallback)) {
                     return;
                 }
-                String output = runCiRuntime(callback, "frame");
+                String output = runCiRuntime(callback, "frame", false, true);
+                refreshNativeUiFrame();
                 if (output != null && output.startsWith("✕")) {
                     showOutputInWeb(output, "RUNTIME ERROR");
                     stopGameLoop();
