@@ -6,9 +6,10 @@ ALVM Studio can build a single-source AL Android Player APK on the same Android 
 
 1. ALVM's native compiler compiles the selected `.al` file to verified `.room v10` bytecode.
 2. ALVM Studio generates the standalone Android Player project ZIP and includes the current device ABI's `libalvm.so`.
-3. ALVM Studio writes the project ZIP and build runner into a user-selected shared-storage folder.
-4. Termux receives an explicit `com.termux.RUN_COMMAND` request and runs the build script with Gradle 8.9, Java 21 and Android SDK Platform 35.
-5. The debug-signed APK is copied back into the selected `ALVMBuild/output` folder. ALVM Studio reads Termux's result callback and offers an install action.
+3. ALVM Studio writes the project ZIP into a user-selected shared-storage folder.
+4. Termux receives an explicit `com.termux.RUN_COMMAND` request. ALVM passes the build runner over Termux's standard-input channel, not as an executable file in shared storage.
+5. The runner uses Gradle 8.9, Java 21 and Android SDK Platform 35, then checks the APK contents, alignment and signature.
+6. The debug-signed APK is copied into the selected `ALVMBuild/output` folder. ALVM Studio reads Termux's result callback and offers an install action.
 
 AL remains the application source language. Termux is used only as the Android build host; it does not translate AL source into another application language.
 
@@ -27,7 +28,9 @@ fi
 termux-reload-settings
 ```
 
-Then open Android Settings → Apps → ALVM Studio → Permissions → Additional permissions and grant **Run commands in Termux environment**. Termux must also retain access to shared storage. The app displays setup guidance when these requirements are not met.
+Then open Android Settings → Apps → ALVM Studio → Permissions → Additional permissions and grant **Run commands in Termux environment**. In Android Settings → Apps → Termux → Permissions, allow shared-storage access. On Android 11 and newer, grant **All files access** when the OS requires it. Termux's `termux-setup-storage` command must also complete successfully.
+
+**Security note:** Termux requires `allow-external-apps=true` for this integration. That setting permits apps granted Termux's Run Command permission to execute commands in the Termux environment. Grant that permission to ALVM Studio only when the installed app is trusted.
 
 Return to ALVM Studio → Convert to APK → **Prepare Termux build tools**. This runs the bundled setup script in Termux. It installs OpenJDK 21, the Android command-line tools, Android SDK Platform 35, Build Tools 35.0.0 and Termux-native Android packaging utilities. The initial SDK and Gradle downloads require an internet connection and several gigabytes of free storage.
 
@@ -36,10 +39,9 @@ Return to ALVM Studio → Convert to APK → **Prepare Termux build tools**. Thi
 Choose **Build APK on this phone**. On the first use, select a folder under shared internal storage (for example, Downloads). ALVM Studio creates:
 
 - `ALVMBuild/<project>-Android-Project.zip`
-- `ALVMBuild/alvm-termux-build.sh`
 - `ALVMBuild/output/<project>-debug.apk`
 
-The Android picker must return an external-storage `primary:` tree so that Termux can access the same shared path. Removable SD cards and cloud document providers are not accepted for this direct build route.
+The build script is passed directly through Termux's stdin extra; no executable script is left in shared storage. The Android picker must return an external-storage `primary:` tree so that Termux can access the same shared path. Removable SD cards and cloud document providers are not accepted for this direct build route.
 
 The output is a debug-signed installable APK. Android still asks the user to approve installation and may require **Install unknown apps** permission for ALVM Studio. A Play Store release requires a separately managed release key and a release-signing configuration.
 
