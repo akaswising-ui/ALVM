@@ -6,7 +6,7 @@ echo "This setup installs a Java/Android SDK toolchain in Termux."
 echo "The NDK is not required for the current ALVM Player exporter because it bundles the ABI-matched libalvm.so."
 
 pkg update -y
-pkg install -y openjdk-21 curl unzip zip aapt2 apksigner zipalign
+pkg install -y openjdk-21 curl unzip zip aapt aapt2 apksigner d8
 
 export JAVA_HOME="$PREFIX/lib/jvm/java-21-openjdk"
 if [ ! -x "$JAVA_HOME/bin/java" ]; then
@@ -57,7 +57,7 @@ yes | "$SDK_MANAGER" --sdk_root="$ANDROID_HOME" \
 BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
 mkdir -p "$BUILD_TOOLS"
 
-for tool in aapt2 apksigner zipalign; do
+for tool in aapt2 apksigner zipalign d8; do
   tool_path="$(command -v "$tool" || true)"
   if [ -z "$tool_path" ] || [ ! -x "$tool_path" ]; then
     echo "ERROR: Termux command '$tool' is missing. Install the matching Termux package and run setup again." >&2
