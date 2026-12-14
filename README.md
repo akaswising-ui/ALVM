@@ -45,7 +45,7 @@ The File Manager exposes **Convert to APK** for `.al` files. The exporter compil
 
 The in-app export is a buildable Android project ZIP, not an APK binary. It includes the Player Activity, compiled `.room v10`, this phone's `libalvm.so`, and a GitHub Actions workflow at `.github/workflows/build-apk.yml`. Open the project in Android Studio (JDK 17, Android SDK 35, Gradle 8.9) or push it to a GitHub repository and download the `AL-Android-Player-APK` Actions artifact. The export targets only the ABI of the device that generated it. The separate `.AL` runtime package format is not an APK. Multi-source module linking is not implemented, so separate `.al` files are managed independently rather than linked into one program.
 
-## AL application language identity
+## On-device Android APK builds\n\nALVM Studio can build a single-source AL Android Player debug APK on the same phone through Termux. ALVM itself compiles `.al` to `.room v10`; Termux provides the Android packaging stage with Gradle. Setup, permissions, limitations and the build flow are documented in [On-device APK Build](docs/ON_DEVICE_APK_BUILD.md).\n\n## AL application language identity
 
 Every standalone Android app generated from an `.al` source displays **MADE WITH AL** as a persistent footer, including its program screen and startup/error shell. The generated app also exposes `com.alvm.language=AL` in Android manifest metadata and includes `assets/al-language.json` with the language name, `.al` source extension and .room v10 format information.
 
