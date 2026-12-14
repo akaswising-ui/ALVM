@@ -35,7 +35,7 @@ Android uses a Java host/JNI bridge and the same C++ compiler and Rust runtime. 
 
 The Studio Library Store exposes exactly 10,000 generated, searchable source snippets in ten groups: variables, arithmetic, arrays, conditions, loops, switch, functions, classes/objects, output and native UI/2D calls. Entries are paginated, searchable by category, can be added to the project snippet collection, and export as an `AL-Library-Snippets.txt` reference file (not a compilable `.al` program).
 
-These 10,000 entries are parameterized source templates built only from syntax and native calls already implemented by the C++ AL compiler and Rust CI Runtime. They are not 10,000 new built-in functions, libraries, keywords or VM instructions. Planned library cards such as Network, Database, Audio and advanced Graphics remain planned until their compiler/runtime implementations and tests exist.
+These 10,000 entries are parameterized source templates built only from syntax and native calls already implemented by the C++ AL compiler and Rust CI Runtime. They are not 10,000 new built-in functions, libraries, keywords or VM instructions. The native module slice is documented in docs/AL_NATIVE_MODULE_APIS.md; Audio playback and advanced Graphics remain planned.
 
 ## Workspace file manager
 
@@ -86,20 +86,23 @@ class Main {
 }
 ```
 
-## Implemented core standard-library slice
+## Native AL module APIs
 
-The native compiler and both VM runtimes support the following AL-native calls through the existing \`UiCall\` bytecode instruction in \`.room v10\`; no source code is executed by the runtime:
+The C++ compiler exposes the AL modules through the existing UiCall instruction in .room v10. The C++ desktop VM and Rust CI Runtime implement the same module operations. The full signature list, argument constraints, sandbox rules and current limitations are in [docs/AL_NATIVE_MODULE_APIS.md](docs/AL_NATIVE_MODULE_APIS.md).
 
-- \`AL.Math.abs(int|float|double)\`: returns the same numeric type; integer overflow is rejected.
-- \`AL.Math.min\` / \`AL.Math.max\`: two arguments of the same numeric type.
-- \`AL.Math.sqrt(double)\` and \`AL.Math.pow(double, double)\`: return \`double\`; negative square-root input is rejected.
-- \`AL.Math.floor\` / \`ceil\` / \`round(double)\`: return \`int\` and reject results outside the signed 64-bit range.
-- \`AL.String.length(string)\`: returns UTF-8 byte length.
-- \`AL.String.upper\` / \`lower\`: ASCII case conversion.
-- \`AL.String.contains\` / \`startsWith\` / \`endsWith\`: return \`boolean\`.
-- \`AL.String.replace(string, search, replacement)\`: replaces all non-overlapping matches; an empty search string leaves the source unchanged.
+- AL.Core: runtime version, scalar-to-string conversion and runtime assertions.
+- AL.Math: same-type numeric abs/min/max/clamp, sign, square root, power, rounding, trigonometry, logarithms and degree/radian conversion.
+- AL.String: byte length, ASCII case conversion, trimming, search, prefix/suffix checks, replace and bounded repeat.
+- AL.Collections: size, copy, contains, indexOf, append, indexed set/removal and clear for existing primitive arrays (not generic collections).
+- AL.Files: safe relative-path text read/write/append, existence, byte size and delete inside the runtime data sandbox.
+- AL.System: platform, process uptime and inclusive random integer generation.
+- AL.Network: DNS resolution and bounded TCP connectivity probes (not HTTP/TLS).
+- AL.Database: persistent, file-backed string key/value storage (not SQLite or SQL).
+- AL.UI, AL.Graphics, AL.Game: namespace aliases over the existing UI, 2D drawing, touch, frame-loop and basic physics calls.
+- AL.Audio: currently exposes isSupported(), which returns false; playback is not implemented.
+- Multi-module source linking: alvm link <entry.al> <module.al>... -o <output.room> combines source units and compiles one verified program.
 
-The compiler rejects unsupported names, argument counts and types at compile time. String length is byte-based, and case conversion is ASCII-only; these functions are not yet a full Unicode text library.
+The C++ and Rust regression suites include a native module integration fixture. The standard library is explicit about boundaries: string length/indexes are UTF-8 byte offsets, Collections are primitive-array helpers, files are sandboxed, Database is a KV file store, Network only resolves/probes TCP, Graphics/Game are a 2D slice, and Audio playback remains unsupported.
 
 ## Bytecode and runtime
 
