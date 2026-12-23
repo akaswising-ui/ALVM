@@ -983,7 +983,7 @@ public class MainActivity extends Activity {
                 .setView(wrapper)
                 .setPositiveButton("CREATE", (dialog, which) -> {
                     String name = normalizeAlFileName(nameInput.getText().toString());
-                    if (name.contains("/") || name.contains("\\\\") || name.equals(".al")) {
+                    if (name.contains("/") || name.contains("\\") || name.equals(".al")) {
                         showOutputInWeb("Use a simple file name.", "ERROR");
                         return;
                     }
@@ -1003,7 +1003,16 @@ public class MainActivity extends Activity {
                     compiledSourceFileName = "";
                     importedRoomArtifact = false;
                     String source = "class Main {\n    public static void main() {\n        AL.print(42);\n    }\n}\n";
-                    saveProjectSourceNow(source);
+                    if (!saveProjectSourceNow(source)) {
+                        created.delete();
+                        currentDocument = null;
+                        currentFileName = "Main.al";
+                        compiled = false;
+                        compiledSourceSnapshot = null;
+                        compiledSourceFileName = "";
+                        importedRoomArtifact = false;
+                        return;
+                    }
                     loadAlIntoWebApp(source, name);
                     showOutputInWeb("Created " + name + " in Projects.", "READY");
                 })
