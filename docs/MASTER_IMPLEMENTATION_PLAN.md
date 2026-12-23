@@ -4,7 +4,11 @@ This is the single tracking plan for the complete AL language and ALVM Studio ta
 
 ## Architecture contract
 
-AL source uses Python-influenced English keyword spellings, Java-like class/block/semicolon syntax, and C++-influenced strict typing and compile-time rejection. The language remains independent: its own lexer, parser, AST, semantic analyser, IR, bytecode, verifier, VM and runtime. Android must continue to call the native C++ compiler and Rust CI Runtime through the JNI host. Browser preview is explicitly a reduced preview, never a substitute for .room v10.
+The canonical architecture is defined in [ALVM_MASTER_ARCHITECTURE.md](ALVM_MASTER_ARCHITECTURE.md) and machine-readable registry at ../runtime/ci-runtime/architecture/alvm-architecture.json. It preserves the nine target domains: AL.Graphics, AL.Network, AL.AI, AL.Game, AL.Web, AL.Data, AL.Mobile, AL.System and AL.Media.
+
+AL source uses Python-influenced English keyword spellings, Java-like class/block/semicolon syntax, and C++-influenced strict typing and compile-time rejection. The language remains independent: its own lexer, parser, AST, semantic analyser, internal IR, .room bytecode, verifier, VM and runtime. Android must continue to call the native C++ compiler and Rust CI Runtime through the JNI host. Browser preview is explicitly a reduced preview, never a substitute for .room v10.
+
+The Rust CI Runtime embeds the machine-readable architecture registry and exposes it through its architecture/modules inspection commands. The registry is validated by the runtime self-test. Registry status is descriptive and does not upgrade a partial or planned API to implemented.
 
 ## Status snapshot
 

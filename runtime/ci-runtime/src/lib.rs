@@ -3,6 +3,10 @@
 //! AL source is compiled by the C++ compiler. This crate reads, validates and
 //! executes verified bytecode only. It does not parse or evaluate AL source.
 
+mod architecture;
+pub use architecture::{architecture_catalog, architecture_module, architecture_modules, architecture_summary};
+use architecture::validate_architecture_catalog;
+
 use libloading::{Library, Symbol};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as JsonValue};
@@ -2530,7 +2534,7 @@ pub fn verify_al_package(package_path: &Path) -> RtResult<JsonValue> {
 }
 
 pub fn self_test() -> bool {
-    if ROOM_FORMAT_VERSION != 10 || RUNTIME_API_VERSION != 1 { return false; }
+    if ROOM_FORMAT_VERSION != 10 || RUNTIME_API_VERSION != 1 || validate_architecture_catalog().is_err() { return false; }
     let sample = test_room_bytes(vec![
         Instruction { op: PUSH_INT, arg: 40, text: String::new() },
         Instruction { op: PUSH_INT, arg: 2, text: String::new() },
@@ -2726,6 +2730,42 @@ mod tests {
             assert_eq!(symbol.last(), Some(&0));
             assert!(!symbol[..symbol.len() - 1].contains(&0));
         }
+    }
+
+    #[test]
+    fn master_architecture_registry_matches_the_nine_domain_modules() {
+        validate_architecture_catalog().unwrap();
+
+        let summary = architecture_summary();
+        assert_eq!(summary["moduleCount"], 9);
+        assert_eq!(summary["plannedModules"], 3);
+        assert_eq!(summary["partialModules"], 6);
+
+        let modules = architecture_modules();
+        let names: Vec<&str> = modules.as_array().unwrap()
+            .iter()
+            .map(|module| module["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, vec![
+            "AL.Graphics",
+            "AL.Network",
+            "AL.AI",
+            "AL.Game",
+            "AL.Web",
+            "AL.Data",
+            "AL.Mobile",
+            "AL.System",
+            "AL.Media",
+        ]);
+    }
+
+    #[test]
+    fn architecture_module_lookup_accepts_full_and_short_names() {
+        assert_eq!(architecture_module("AL.Graphics").unwrap()["name"], "AL.Graphics");
+        assert_eq!(architecture_module("graphics").unwrap()["name"], "AL.Graphics");
+        assert_eq!(architecture_module(" MOBILE ").unwrap()["name"], "AL.Mobile");
+        assert!(architecture_module("AL.Unknown").is_none());
+        assert!(architecture_module("").is_none());
     }
 
     #[test]
