@@ -62,6 +62,7 @@ pub fn validate_architecture_v2() -> Result<(), String> {
             return Err(format!("Module {required} must be registered exactly once"));
         }
     }
+    let backends = catalog["backends"].as_array().ok_or("ALVM 2.0 backends must be an array")?;
     let module_names: HashSet<&str> = modules.iter()
         .filter_map(|module| module["name"].as_str())
         .collect();
@@ -114,7 +115,6 @@ pub fn validate_architecture_v2() -> Result<(), String> {
     }
     let mut states = HashMap::new();
     for name in module_names.iter().copied() { visit(name, modules, &mut states)?; }
-    let backends = catalog["backends"].as_array().ok_or("ALVM 2.0 backends must be an array")?;
     for required in ["cpu", "gpu", "android", "desktop", "web", "ai-compute"] {
         if backends.iter().filter(|backend| backend["id"].as_str() == Some(required)).count() != 1 {
             return Err(format!("Backend {required} must be registered exactly once"));
