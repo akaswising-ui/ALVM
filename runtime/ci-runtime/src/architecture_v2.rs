@@ -62,6 +62,12 @@ pub fn validate_architecture_v2() -> Result<(), String> {
             return Err(format!("Module {required} must be registered exactly once"));
         }
     }
+    let module_names: HashSet<&str> = modules.iter()
+        .filter_map(|module| module["name"].as_str())
+        .collect();
+    let backend_ids: HashSet<&str> = backends.iter()
+        .filter_map(|backend| backend["id"].as_str())
+        .collect();
     for module in modules {
         let name = module["name"].as_str().ok_or("Every module requires a name")?;
         let status = module["status"].as_str().ok_or("Every module requires a status")?;
@@ -73,10 +79,41 @@ pub fn validate_architecture_v2() -> Result<(), String> {
         if status == "planned" && !module["currentImplementation"].as_array().is_some_and(|items| items.is_empty()) {
             return Err(format!("{name} cannot claim implementation while marked planned"));
         }
-        if module["dependencies"].as_array().is_some_and(|deps| deps.iter().any(|dep| dep.as_str() == Some(name))) {
-            return Err(format!("{name} cannot depend on itself"));
+        let dependencies = module["dependencies"].as_array().ok_or(format!("{name} dependencies must be an array"))?;
+        for dependency in dependencies {
+            let dependency = dependency.as_str().ok_or(format!("{name} has a non-string dependency"))?;
+            if dependency == name { return Err(format!("{name} cannot depend on itself")); }
+            if !module_names.contains(dependency) { return Err(format!("{name} references unknown module dependency {dependency}")); }
+        }
+        let module_backends = module["backends"].as_array().ok_or(format!("{name} backends must be an array"))?;
+        for backend in module_backends {
+            let backend = backend.as_str().ok_or(format!("{name} has a non-string backend reference"))?;
+            if !backend_ids.contains(backend) { return Err(format!("{name} references unknown backend {backend}")); }
         }
     }
+    // Validate the dependency graph with a depth-first traversal; gray nodes indicate cycles.
+    fn visit<'a>(
+        name: &'a str,
+        modules: &'a [JsonValue],
+        states: &mut HashMap<&'a str, u8>,
+    ) -> Result<(), String> {
+        match states.get(name).copied().unwrap_or(0) {
+            1 => return Err(format!("Cyclic module dependency detected at {name}")),
+            2 => return Ok(()),
+            _ => {}
+        }
+        states.insert(name, 1);
+        let module = modules.iter().find(|module| module["name"].as_str() == Some(name))
+            .ok_or_else(|| format!("Unknown module in dependency graph: {name}"))?;
+        for dependency in module["dependencies"].as_array().into_iter().flatten() {
+            let dependency = dependency.as_str().ok_or_else(|| format!("{name} has an invalid dependency"))?;
+            visit(dependency, modules, states)?;
+        }
+        states.insert(name, 2);
+        Ok(())
+    }
+    let mut states = HashMap::new();
+    for name in module_names.iter().copied() { visit(name, modules, &mut states)?; }
     let backends = catalog["backends"].as_array().ok_or("ALVM 2.0 backends must be an array")?;
     for required in ["cpu", "gpu", "android", "desktop", "web", "ai-compute"] {
         if backends.iter().filter(|backend| backend["id"].as_str() == Some(required)).count() != 1 {
