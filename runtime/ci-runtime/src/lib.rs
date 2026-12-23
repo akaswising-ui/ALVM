@@ -3,9 +3,12 @@
 //! AL source is compiled by the C++ compiler. This crate reads, validates and
 //! executes verified bytecode only. It does not parse or evaluate AL source.
 
-mod architecture;\nmod architecture_v2;
+mod architecture;
+mod architecture_v2;
 pub use architecture::{architecture_catalog, architecture_module, architecture_modules, architecture_summary};
-use architecture::validate_architecture_catalog;\npub use architecture_v2::{architecture_v2_backend, architecture_v2_backends, architecture_v2_catalog, architecture_v2_module, architecture_v2_modules, architecture_v2_summary};\nuse architecture_v2::validate_architecture_v2;
+use architecture::validate_architecture_catalog;
+pub use architecture_v2::{architecture_v2_backend, architecture_v2_backends, architecture_v2_catalog, architecture_v2_module, architecture_v2_modules, architecture_v2_summary};
+use architecture_v2::validate_architecture_v2;
 
 use libloading::{Library, Symbol};
 use serde::{Deserialize, Serialize};
@@ -726,7 +729,8 @@ fn read_database(name:&str)->RtResult<BTreeMap<String,String>>{
 fn write_database(name:&str,values:&BTreeMap<String,String>)->RtResult<()>{
     if !safe_relative_path(name)||name.contains('/') {return error("AL.Database name must be one safe path segment");}
     let file=sandbox_path(&format!("database/{name}.aldb"),true)?;let temporary=file.with_extension("aldb.tmp");let mut content=String::new();
-    for (key,value) in values{content.push_str(&hex_encode(key));content.push('=');content.push_str(&hex_encode(value));content.push('\n');if content.len()>4*1024*1024{return error("AL database exceeds 4 MiB");}}
+    for (key,value) in values{content.push_str(&hex_encode(key));content.push('=');content.push_str(&hex_encode(value));content.push('
+');if content.len()>4*1024*1024{return error("AL database exceeds 4 MiB");}}
     fs::write(&temporary,content).map_err(|e|RuntimeError(format!("Cannot write AL database: {e}")))?;
     if let Err(error)=fs::rename(&temporary,&file){let _=fs::remove_file(&file);fs::rename(&temporary,&file).map_err(|_|RuntimeError(format!("Cannot commit AL database: {error}")))?;}
     Ok(())
@@ -1595,7 +1599,8 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
                     let base = frames[frame_index].stack_base;
                     frames.pop();
                     if frames.is_empty() {
-                        return Ok(Control::Finish(output.join("\n")));
+                        return Ok(Control::Finish(output.join("
+")));
                     }
                     if stack.len() < base { return error("Call frame stack underflow"); }
                     stack.truncate(base);
@@ -1612,7 +1617,8 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
                         frames[frame_index].pc = destination;
                     }
                 }
-                HALT => return Ok(Control::Finish(output.join("\n"))),
+                HALT => return Ok(Control::Finish(output.join("
+"))),
                 _ => return error(format!("Unsupported opcode: {op}")),
             }
             Ok(Control::Continue)
@@ -1628,7 +1634,8 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
             }
         }
     }
-    Ok(output.join("\n"))
+    Ok(output.join("
+"))
 }
 
 enum Control { Continue, Finish(String) }
@@ -2588,7 +2595,8 @@ mod tests {
         ]);
         let result = run_room_bytes(&bytes, "main", "", build_version());
         assert_eq!(result["ok"], true);
-        assert_eq!(result["output"], "3.75\n4.75");
+        assert_eq!(result["output"], "3.75
+4.75");
     }
 
     #[test]
