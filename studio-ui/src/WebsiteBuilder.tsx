@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Download, Eye, FileUp, Plus, Trash2, ChevronUp, ChevronDown, Upload } from 'lucide-react';
 
 type BlockType = 'navbar' | 'hero' | 'about' | 'features' | 'gallery' | 'contact' | 'footer';
@@ -148,7 +148,7 @@ export default function WebsiteBuilder() {
     setFileMessage('Editable website project exported. Keep the .alweb.json file to import and edit it later.');
   };
 
-  const importProject = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const importProject = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
     if (!file) return;
