@@ -91,11 +91,15 @@
     {
       "name": "AL.Core",
       "domain": "Core Foundation",
-      "status": "implemented",
+      "status": "partial",
       "currentImplementation": [
-        "Common types, diagnostics, collections contracts and shared runtime abstractions"
+        "Shared runtime helpers and foundational APIs used by existing modules; a separately versioned AL.Core module facade is not yet complete"
       ],
-      "plannedCapabilities": [],
+      "plannedCapabilities": [
+        "stable public core module API",
+        "versioned common types and diagnostics",
+        "cross-backend collections and error contracts"
+      ],
       "backends": [
         "CPU",
         "GPU",
@@ -419,7 +423,7 @@
     {
       "id": "cpu",
       "name": "CPU Backend",
-      "status": "implemented",
+      "status": "partial",
       "targets": [
         "Android",
         "Windows",
@@ -427,7 +431,7 @@
         "macOS",
         "Servers"
       ],
-      "responsibility": "General-purpose execution and native host integration."
+      "responsibility": "Current CPU execution paths exist in the native C++ VM and Rust runtime; a separately selectable, versioned CPU backend adapter is still required."
     },
     {
       "id": "gpu",
