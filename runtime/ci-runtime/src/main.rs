@@ -4,12 +4,22 @@ use std::process::ExitCode;
 
 fn usage() {
     eprintln!(
-        "CI Runtime (Rust)\n\nUsage:\n  ci-runtime self-test\n  ci-runtime run <file.room> [--event <handler> <value>]..."
+        "CI Runtime (Rust)\n\nUsage:\n  ci-runtime self-test\n  ci-runtime architecture\n  ci-runtime modules\n  ci-runtime module <AL.Module>\n  ci-runtime run <file.room> [--event <handler> <value>]..."
     );
+}
+
+fn print_json(value: &serde_json::Value) {
+    match serde_json::to_string_pretty(value) {
+        Ok(encoded) => println!("{encoded}"),
+        Err(error) => {
+            eprintln!("Unable to encode architecture response: {error}");
+        }
+    }
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
+
     if args.len() == 2 && args[1] == "self-test" {
         if ci_runtime::self_test() {
             println!("CI Runtime {}: self-test passed", ci_runtime::BUNDLED_VERSION);
@@ -17,6 +27,29 @@ fn main() -> ExitCode {
         }
         eprintln!("CI Runtime self-test failed");
         return ExitCode::FAILURE;
+    }
+
+    if args.len() == 2 && args[1] == "architecture" {
+        print_json(&ci_runtime::architecture_catalog());
+        return ExitCode::SUCCESS;
+    }
+
+    if args.len() == 2 && args[1] == "modules" {
+        print_json(&ci_runtime::architecture_modules());
+        return ExitCode::SUCCESS;
+    }
+
+    if args.len() == 3 && args[1] == "module" {
+        match ci_runtime::architecture_module(&args[2]) {
+            Some(module) => {
+                print_json(&module);
+                return ExitCode::SUCCESS;
+            }
+            None => {
+                eprintln!("Unknown ALVM architecture module: {}", args[2]);
+                return ExitCode::from(2);
+            }
+        }
     }
 
     if args.len() < 3 || args[1] != "run" {
