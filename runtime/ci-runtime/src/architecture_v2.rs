@@ -1,5 +1,6 @@
 //! ALVM 2.0 layered architecture registry and validation.
 use serde_json::{json, Value as JsonValue};
+use std::collections::{HashMap, HashSet};
 
 const ARCHITECTURE_V2_JSON: &str = include_str!("../architecture/alvm-architecture-v2.json");
 const REQUIRED_MODULES: [&str; 16] = [
