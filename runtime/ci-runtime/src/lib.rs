@@ -3,9 +3,9 @@
 //! AL source is compiled by the C++ compiler. This crate reads, validates and
 //! executes verified bytecode only. It does not parse or evaluate AL source.
 
-mod architecture;
+mod architecture;\nmod architecture_v2;
 pub use architecture::{architecture_catalog, architecture_module, architecture_modules, architecture_summary};
-use architecture::validate_architecture_catalog;
+use architecture::validate_architecture_catalog;\npub use architecture_v2::{architecture_v2_backend, architecture_v2_backends, architecture_v2_catalog, architecture_v2_module, architecture_v2_modules, architecture_v2_summary};\nuse architecture_v2::validate_architecture_v2;
 
 use libloading::{Library, Symbol};
 use serde::{Deserialize, Serialize};
@@ -2534,7 +2534,7 @@ pub fn verify_al_package(package_path: &Path) -> RtResult<JsonValue> {
 }
 
 pub fn self_test() -> bool {
-    if ROOM_FORMAT_VERSION != 10 || RUNTIME_API_VERSION != 1 || validate_architecture_catalog().is_err() { return false; }
+    if ROOM_FORMAT_VERSION != 10 || RUNTIME_API_VERSION != 1 || validate_architecture_catalog().is_err() || validate_architecture_v2().is_err() { return false; }
     let sample = test_room_bytes(vec![
         Instruction { op: PUSH_INT, arg: 40, text: String::new() },
         Instruction { op: PUSH_INT, arg: 2, text: String::new() },
