@@ -729,8 +729,7 @@ fn read_database(name:&str)->RtResult<BTreeMap<String,String>>{
 fn write_database(name:&str,values:&BTreeMap<String,String>)->RtResult<()>{
     if !safe_relative_path(name)||name.contains('/') {return error("AL.Database name must be one safe path segment");}
     let file=sandbox_path(&format!("database/{name}.aldb"),true)?;let temporary=file.with_extension("aldb.tmp");let mut content=String::new();
-    for (key,value) in values{content.push_str(&hex_encode(key));content.push('=');content.push_str(&hex_encode(value));content.push('
-');if content.len()>4*1024*1024{return error("AL database exceeds 4 MiB");}}
+    for (key,value) in values{content.push_str(&hex_encode(key));content.push('=');content.push_str(&hex_encode(value));content.push('\\n');if content.len()>4*1024*1024{return error("AL database exceeds 4 MiB");}}
     fs::write(&temporary,content).map_err(|e|RuntimeError(format!("Cannot write AL database: {e}")))?;
     if let Err(error)=fs::rename(&temporary,&file){let _=fs::remove_file(&file);fs::rename(&temporary,&file).map_err(|_|RuntimeError(format!("Cannot commit AL database: {error}")))?;}
     Ok(())
