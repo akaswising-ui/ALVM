@@ -4,7 +4,19 @@ use std::process::ExitCode;
 
 fn usage() {
     eprintln!(
-        "CI Runtime (Rust)\n\nUsage:\n  ci-runtime self-test\n  ci-runtime architecture\n  ci-runtime modules\n  ci-runtime module <AL.Module>\n  ci-runtime architecture-v2\n  ci-runtime modules-v2\n  ci-runtime module-v2 <AL.Module>\n  ci-runtime backends\n  ci-runtime backend <backend-id>\n  ci-runtime run <file.room> [--event <handler> <value>]..."
+        "CI Runtime (Rust)
+
+Usage:
+  ci-runtime self-test
+  ci-runtime architecture
+  ci-runtime modules
+  ci-runtime module <AL.Module>
+  ci-runtime architecture-v2
+  ci-runtime modules-v2
+  ci-runtime module-v2 <AL.Module>
+  ci-runtime backends
+  ci-runtime backend <backend-id>
+  ci-runtime run <file.room> [--event <handler> <value>]..."
     );
 }
 
@@ -29,7 +41,36 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    if args.len() == 2 && args[1] == "architecture-v2" {\n        print_json(&ci_runtime::architecture_v2_summary());\n        return ExitCode::SUCCESS;\n    }\n\n    if args.len() == 2 && args[1] == "modules-v2" {\n        print_json(&ci_runtime::architecture_v2_modules());\n        return ExitCode::SUCCESS;\n    }\n\n    if args.len() == 2 && args[1] == "backends" {\n        print_json(&ci_runtime::architecture_v2_backends());\n        return ExitCode::SUCCESS;\n    }\n\n    if args.len() == 3 && args[1] == "module-v2" {\n        match ci_runtime::architecture_v2_module(&args[2]) {\n            Some(module) => { print_json(&module); return ExitCode::SUCCESS; }\n            None => { eprintln!("Unknown ALVM 2.0 module: {}", args[2]); return ExitCode::from(2); }\n        }\n    }\n\n    if args.len() == 3 && args[1] == "backend" {\n        match ci_runtime::architecture_v2_backend(&args[2]) {\n            Some(backend) => { print_json(&backend); return ExitCode::SUCCESS; }\n            None => { eprintln!("Unknown ALVM backend: {}", args[2]); return ExitCode::from(2); }\n        }\n    }\n\n    if args.len() == 2 && args[1] == "architecture" {
+    if args.len() == 2 && args[1] == "architecture-v2" {
+        print_json(&ci_runtime::architecture_v2_summary());
+        return ExitCode::SUCCESS;
+    }
+
+    if args.len() == 2 && args[1] == "modules-v2" {
+        print_json(&ci_runtime::architecture_v2_modules());
+        return ExitCode::SUCCESS;
+    }
+
+    if args.len() == 2 && args[1] == "backends" {
+        print_json(&ci_runtime::architecture_v2_backends());
+        return ExitCode::SUCCESS;
+    }
+
+    if args.len() == 3 && args[1] == "module-v2" {
+        match ci_runtime::architecture_v2_module(&args[2]) {
+            Some(module) => { print_json(&module); return ExitCode::SUCCESS; }
+            None => { eprintln!("Unknown ALVM 2.0 module: {}", args[2]); return ExitCode::from(2); }
+        }
+    }
+
+    if args.len() == 3 && args[1] == "backend" {
+        match ci_runtime::architecture_v2_backend(&args[2]) {
+            Some(backend) => { print_json(&backend); return ExitCode::SUCCESS; }
+            None => { eprintln!("Unknown ALVM backend: {}", args[2]); return ExitCode::from(2); }
+        }
+    }
+
+    if args.len() == 2 && args[1] == "architecture" {
         print_json(&ci_runtime::architecture_catalog());
         return ExitCode::SUCCESS;
     }
@@ -84,7 +125,8 @@ fn main() -> ExitCode {
         index += 3;
     }
 
-    result["output"] = json!(outputs.into_iter().filter(|value| !value.is_empty()).collect::<Vec<_>>().join("\n"));
+    result["output"] = json!(outputs.into_iter().filter(|value| !value.is_empty()).collect::<Vec<_>>().join("
+"));
     println!("{}", serde_json::to_string(&result).unwrap_or_else(|_| json!({"ok":false,"error":"Unable to encode runtime result"}).to_string()));
     ExitCode::SUCCESS
 }
