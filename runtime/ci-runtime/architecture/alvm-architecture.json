@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "architecture": "ALVM",
+  "architectureVersion": "1.0",
+  "language": {
+    "name": "AL",
+    "sourceExtension": ".al",
+    "identity": "Independent programming language with its own grammar, compiler pipeline and runtime bytecode."
+  },
+  "pipeline": [
+    {
+      "id": "language",
+      "name": "AL Language",
+      "artifact": ".al",
+      "responsibility": "Developer-authored application and domain logic."
+    },
+    {
+      "id": "compiler",
+      "name": "AL Compiler",
+      "implementation": "C++17 native compiler",
+      "stages": ["lexer", "parser", "AST", "semantic analysis", "type checking", "intermediate representation", "bytecode lowering"],
+      "responsibility": "Validate AL source and compile it into the portable AL intermediate artifact."
+    },
+    {
+      "id": "intermediate-code",
+      "name": "AL Intermediate Code",
+      "artifact": ".room",
+      "format": "ALRM binary bytecode",
+      "formatVersion": 10,
+      "responsibility": "A versioned instruction stream consumed by ALVM, not source text."
+    },
+    {
+      "id": "runtime",
+      "name": "ALVM Runtime",
+      "implementation": ["Rust CI Runtime", "C++ desktop VM"],
+      "stages": ["bytecode verification", "instruction execution", "module dispatch", "host bridge"],
+      "responsibility": "Verify and execute .room bytecode and route supported native module operations to platform hosts."
+    }
+  ],
+  "modules": [
+    {
+      "name": "AL.Graphics",
+      "domain": "Graphics",
+      "status": "partial",
+      "currentImplementation": ["2D rectangles, circles and lines", "sprite draw calls", "native Android Canvas rendering"],
+      "plannedCapabilities": ["3D renderer", "GPU resource and shader abstraction", "camera and projection", "scene graph", "materials, textures and asset lifecycle"],
+      "backends": ["CPU", "GPU"]
+    },
+    {
+      "name": "AL.Network",
+      "domain": "Networking",
+      "status": "partial",
+      "currentImplementation": ["DNS host resolution", "bounded TCP connectivity probe"],
+      "plannedCapabilities": ["HTTP and HTTPS", "TLS validation", "headers and response bodies", "timeouts and cancellation", "application permission and capability checks"],
+      "backends": ["CPU", "Web/Server"]
+    },
+    {
+      "name": "AL.AI",
+      "domain": "Artificial Intelligence",
+      "status": "planned",
+      "currentImplementation": [],
+      "plannedCapabilities": ["tensor and model APIs", "model loading and inference", "training/runtime integration", "CPU and GPU execution providers", "AI accelerator integration"],
+      "backends": ["CPU", "GPU", "AI Hardware"]
+    },
+    {
+      "name": "AL.Game",
+      "domain": "Game Development",
+      "status": "partial",
+      "currentImplementation": ["2D scene elements", "touch hit areas", "frame callbacks", "AABB collision checks", "vertical gravity integration"],
+      "plannedCapabilities": ["entity and scene lifecycle", "deterministic update loop", "full collision response and rigid-body physics", "3D worlds", "animation and advanced input"],
+      "backends": ["CPU", "GPU"]
+    },
+    {
+      "name": "AL.Web",
+      "domain": "Web Development",
+      "status": "planned",
+      "currentImplementation": [],
+      "plannedCapabilities": ["browser target", "WebAssembly or equivalent portable output", "DOM and browser APIs", "web server and HTTP service APIs", "shared AL package delivery"],
+      "backends": ["Web/Server"]
+    },
+    {
+      "name": "AL.Data",
+      "domain": "Data and Storage",
+      "status": "partial",
+      "currentImplementation": ["sandboxed text file operations", "primitive-array collection helpers", "file-backed string key/value database"],
+      "plannedCapabilities": ["typed List, Map and Set", "SQLite or transactional database", "query and schema APIs", "data serialization and migrations", "streaming data access"],
+      "backends": ["CPU", "Web/Server"]
+    },
+    {
+      "name": "AL.Mobile",
+      "domain": "Mobile Applications",
+      "status": "partial",
+      "currentImplementation": ["Android Java host", "JNI bridge to native compiler/runtime", "Android app UI bridge", "single-source Android APK build pipeline"],
+      "plannedCapabilities": ["stable AL.Mobile language APIs", "permission and lifecycle services", "multi-module app packaging", "iOS host", "cross-platform mobile services"],
+      "backends": ["CPU", "GPU"]
+    },
+    {
+      "name": "AL.System",
+      "domain": "Operating System and Device Services",
+      "status": "partial",
+      "currentImplementation": ["platform identifier", "runtime uptime", "bounded random integer", "runtime data sandbox"],
+      "plannedCapabilities": ["capability-based process services", "threads and task scheduling", "device service interfaces", "safe environment and resource APIs"],
+      "backends": ["CPU"]
+    },
+    {
+      "name": "AL.Media",
+      "domain": "Audio, Video and Media",
+      "status": "planned",
+      "currentImplementation": [],
+      "plannedCapabilities": ["audio playback and mixing", "media decoding and streaming", "video and camera pipelines", "media asset lifecycle", "device interruption handling"],
+      "backends": ["CPU", "GPU"]
+    }
+  ],
+  "platformTargets": [
+    {
+      "name": "CPU",
+      "status": "implemented",
+      "detail": "The C++ compiler and bytecode execution runtimes run on CPU targets; Android uses the Rust runtime through JNI."
+    },
+    {
+      "name": "GPU",
+      "status": "planned",
+      "detail": "A general AL GPU compute/rendering backend is not implemented. Existing Android 2D rendering uses the platform Canvas host."
+    },
+    {
+      "name": "Web/Server",
+      "status": "planned",
+      "detail": "No production AL browser, WebAssembly or server runtime backend is currently established."
+    },
+    {
+      "name": "AI Hardware",
+      "status": "planned",
+      "detail": "No AL AI accelerator, NPU or dedicated inference backend is currently implemented."
+    }
+  ],
+  "architectureRules": [
+    "AL source is compiled; ALVM executes verified .room bytecode and never interprets .al source.",
+    "The C++ compiler, internal IR, .room format, verifier and Rust runtime are one compatibility contract.",
+    "Any bytecode instruction or serialized metadata change requires an explicit .room version decision and verifier/runtime parity tests.",
+    "The C++ desktop VM and Rust CI Runtime must agree on supported AL semantics.",
+    "Platform hosts provide operating-system services and rendering; application rules remain in AL source.",
+    "A module is implemented only when its compiler/API path, runtime behavior, host integration where required and automated tests exist.",
+    "A module name, library card, example snippet or planned API is not proof that its full capability exists."
+  ]
+}

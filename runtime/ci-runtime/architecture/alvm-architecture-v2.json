@@ -1,0 +1,508 @@
+{
+  "schemaVersion": 2,
+  "architecture": "ALVM",
+  "architectureVersion": "2.0",
+  "designPrinciples": [
+    "one AL language",
+    "one compiler toolchain",
+    "one portable intermediate representation",
+    "one versioned bytecode contract",
+    "one core virtual machine",
+    "modular library ecosystem",
+    "multiple hardware and platform backends",
+    "multiple application targets"
+  ],
+  "pipeline": [
+    {
+      "id": "language",
+      "name": "AL Language",
+      "artifact": ".al",
+      "responsibility": "Developer-authored AL source, syntax, types and language semantics."
+    },
+    {
+      "id": "compiler-toolchain",
+      "name": "AL Compiler Toolchain",
+      "stages": [
+        "lexer",
+        "parser",
+        "AST",
+        "semantic analysis",
+        "type checker",
+        "optimizer",
+        "IR lowering",
+        "bytecode emitter"
+      ],
+      "responsibility": "Compile AL source through validated compiler stages."
+    },
+    {
+      "id": "intermediate-representation",
+      "name": "AL Intermediate Representation",
+      "artifacts": [
+        "compiler IR"
+      ],
+      "responsibility": "Typed, compiler-internal representation used for optimization and lowering."
+    },
+    {
+      "id": "bytecode",
+      "name": "AL Bytecode",
+      "artifact": ".room",
+      "format": "ALRM",
+      "formatVersion": 10,
+      "responsibility": "Versioned portable bytecode consumed by ALVM; format changes require explicit migration."
+    },
+    {
+      "id": "core-runtime",
+      "name": "ALVM Core Runtime",
+      "stages": [
+        "bytecode verifier",
+        "execution engine",
+        "memory management",
+        "module dispatcher",
+        "host bridge",
+        "threading"
+      ],
+      "responsibility": "Verify and execute bytecode and mediate access to registered modules."
+    },
+    {
+      "id": "module-ecosystem",
+      "name": "Modular Library Ecosystem",
+      "moduleCount": 16,
+      "responsibility": "Versioned module APIs and implementations. Modules depend on declared contracts, not each other's private internals."
+    },
+    {
+      "id": "backend-layer",
+      "name": "Platform and Hardware Backends",
+      "backendCount": 6,
+      "responsibility": "Adapt runtime and module contracts to CPU, GPU, mobile, desktop, web/server and AI compute targets."
+    }
+  ],
+  "bytecodeCompatibility": {
+    "format": "ALRM",
+    "extension": ".room",
+    "currentVersion": 10,
+    "rules": [
+      "The compiler emits versioned .room bytecode.",
+      "The runtime verifies bytecode before execution.",
+      "The Rust runtime and C++ VM must preserve semantic parity.",
+      "Any opcode or serialized metadata change requires an explicit format-version decision and regression tests."
+    ]
+  },
+  "modules": [
+    {
+      "name": "AL.Core",
+      "domain": "Core Foundation",
+      "status": "partial",
+      "currentImplementation": [
+        "Shared runtime helpers and foundational APIs used by existing modules; a separately versioned AL.Core module facade is not yet complete"
+      ],
+      "plannedCapabilities": [
+        "stable public core module API",
+        "versioned common types and diagnostics",
+        "cross-backend collections and error contracts"
+      ],
+      "backends": [
+        "cpu",
+        "gpu",
+        "web"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": []
+    },
+    {
+      "name": "AL.System",
+      "domain": "System Services",
+      "status": "partial",
+      "currentImplementation": [
+        "Platform identity, uptime, random values and sandboxed runtime services"
+      ],
+      "plannedCapabilities": [
+        "capability permissions",
+        "tasks and threads",
+        "device services"
+      ],
+      "backends": [
+        "cpu"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.Security",
+      "domain": "Security",
+      "status": "planned",
+      "currentImplementation": [],
+      "plannedCapabilities": [
+        "sandbox policy",
+        "cryptographic services",
+        "secure secrets and permissions"
+      ],
+      "backends": [
+        "cpu",
+        "web"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.Data",
+      "domain": "Data Processing",
+      "status": "partial",
+      "currentImplementation": [
+        "Primitive arrays, sandboxed text files and file-backed key-value storage"
+      ],
+      "plannedCapabilities": [
+        "typed collections",
+        "serialization",
+        "streaming data"
+      ],
+      "backends": [
+        "cpu",
+        "web"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.Network",
+      "domain": "Networking",
+      "status": "partial",
+      "currentImplementation": [
+        "DNS resolution and bounded TCP connectivity probe"
+      ],
+      "plannedCapabilities": [
+        "HTTP and HTTPS",
+        "TLS",
+        "WebSocket",
+        "timeouts and cancellation"
+      ],
+      "backends": [
+        "cpu",
+        "web"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.Cloud",
+      "domain": "Cloud Services",
+      "status": "planned",
+      "currentImplementation": [],
+      "plannedCapabilities": [
+        "cloud identity",
+        "object storage",
+        "remote jobs",
+        "service discovery"
+      ],
+      "backends": [
+        "web"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.Graphics",
+      "domain": "Graphics",
+      "status": "partial",
+      "currentImplementation": [
+        "2D primitives, sprites and Android Canvas rendering"
+      ],
+      "plannedCapabilities": [
+        "3D renderer",
+        "GPU resources",
+        "shaders",
+        "camera and scene graph"
+      ],
+      "backends": [
+        "cpu",
+        "gpu"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.Game",
+      "domain": "Game Development",
+      "status": "partial",
+      "currentImplementation": [
+        "2D scene elements, touch input, frame callbacks and basic collision checks"
+      ],
+      "plannedCapabilities": [
+        "3D worlds",
+        "physics",
+        "animation",
+        "deterministic simulation"
+      ],
+      "backends": [
+        "cpu",
+        "gpu"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.Media",
+      "domain": "Media",
+      "status": "planned",
+      "currentImplementation": [],
+      "plannedCapabilities": [
+        "audio playback and mixing",
+        "video decoding",
+        "camera pipelines",
+        "streaming"
+      ],
+      "backends": [
+        "cpu",
+        "gpu"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.Mobile",
+      "domain": "Mobile Applications",
+      "status": "partial",
+      "currentImplementation": [
+        "Android host, JNI bridge, UI bridge and APK build path"
+      ],
+      "plannedCapabilities": [
+        "stable mobile APIs",
+        "lifecycle and permissions",
+        "multi-module packaging",
+        "iOS host"
+      ],
+      "backends": [
+        "cpu",
+        "gpu"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.Web",
+      "domain": "Web Development",
+      "status": "planned",
+      "currentImplementation": [],
+      "plannedCapabilities": [
+        "browser target",
+        "WebAssembly output",
+        "DOM APIs",
+        "web server runtime"
+      ],
+      "backends": [
+        "web"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.AI",
+      "domain": "Artificial Intelligence",
+      "status": "planned",
+      "currentImplementation": [],
+      "plannedCapabilities": [
+        "tensor APIs",
+        "model loading",
+        "inference",
+        "training integration",
+        "accelerator providers"
+      ],
+      "backends": [
+        "cpu",
+        "gpu",
+        "ai-compute"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.Database",
+      "domain": "Database",
+      "status": "partial",
+      "currentImplementation": [
+        "Existing file-backed key-value storage foundation; not a full SQL engine"
+      ],
+      "plannedCapabilities": [
+        "SQLite adapter",
+        "transactions",
+        "query planner",
+        "schema migrations"
+      ],
+      "backends": [
+        "cpu",
+        "web"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.Robotics",
+      "domain": "Robotics",
+      "status": "planned",
+      "currentImplementation": [],
+      "plannedCapabilities": [
+        "sensor abstraction",
+        "actuator control",
+        "real-time task model",
+        "robot simulation"
+      ],
+      "backends": [
+        "cpu",
+        "ai-compute"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.VR",
+      "domain": "Virtual Reality",
+      "status": "planned",
+      "currentImplementation": [],
+      "plannedCapabilities": [
+        "stereo rendering",
+        "head tracking",
+        "spatial input",
+        "XR device integration"
+      ],
+      "backends": [
+        "cpu",
+        "gpu"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    },
+    {
+      "name": "AL.AR",
+      "domain": "Augmented Reality",
+      "status": "planned",
+      "currentImplementation": [],
+      "plannedCapabilities": [
+        "world tracking",
+        "plane detection",
+        "anchors",
+        "camera composition"
+      ],
+      "backends": [
+        "cpu",
+        "gpu"
+      ],
+      "apiPolicy": "Public module API only; implementation details remain private to the module.",
+      "dependencies": [
+        "AL.Core"
+      ]
+    }
+  ],
+  "backends": [
+    {
+      "id": "cpu",
+      "name": "CPU Backend",
+      "status": "partial",
+      "targets": [
+        "Android",
+        "Windows",
+        "Linux",
+        "macOS",
+        "Servers"
+      ],
+      "responsibility": "Current CPU execution paths exist in the native C++ VM and Rust runtime; a separately selectable, versioned CPU backend adapter is still required."
+    },
+    {
+      "id": "gpu",
+      "name": "GPU Backend",
+      "status": "planned",
+      "targets": [
+        "Desktop",
+        "Android",
+        "Games"
+      ],
+      "responsibility": "Accelerated graphics and compute; not equivalent to the current Android Canvas host."
+    },
+    {
+      "id": "android",
+      "name": "Android Backend",
+      "status": "partial",
+      "targets": [
+        "Android"
+      ],
+      "responsibility": "Android lifecycle, UI, permissions, JNI and APK packaging."
+    },
+    {
+      "id": "desktop",
+      "name": "Desktop Backend",
+      "status": "partial",
+      "targets": [
+        "Windows",
+        "Linux",
+        "macOS"
+      ],
+      "responsibility": "Native desktop host and runtime execution; platform parity remains in progress."
+    },
+    {
+      "id": "web",
+      "name": "Web Backend",
+      "status": "planned",
+      "targets": [
+        "Web",
+        "Servers"
+      ],
+      "responsibility": "Browser/WebAssembly and server execution targets."
+    },
+    {
+      "id": "ai-compute",
+      "name": "AI Compute Backend",
+      "status": "planned",
+      "targets": [
+        "AI Hardware"
+      ],
+      "responsibility": "CPU/GPU/NPU inference-provider abstraction and accelerator integration."
+    }
+  ],
+  "applicationTargets": [
+    "Android",
+    "Windows",
+    "Linux",
+    "macOS",
+    "Web",
+    "Games",
+    "Servers",
+    "AI-enabled devices"
+  ],
+  "architectureRules": [
+    "AL application logic is authored in AL; host languages are implementation details of compiler, runtime and platform adapters.",
+    "The compiler, intermediate representation, .room bytecode, verifier and runtime form one compatibility contract.",
+    "Modules may depend only on declared public module APIs; cyclic module dependencies are forbidden.",
+    "Platform-specific APIs must be isolated behind backend adapters and capability checks.",
+    "A backend is implemented only after runtime integration and automated tests pass on that target.",
+    "A module is implemented only after AL API, compiler/runtime dispatch, host integration where required and automated tests exist.",
+    "Planned capabilities and registry entries do not imply that the feature engine is complete.",
+    "AL.Database is a focused data persistence module; AL.Data remains the broader data and collections module.",
+    "AL.VR and AL.AR are separate modules with independent capability contracts."
+  ]
+}

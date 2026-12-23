@@ -3,6 +3,13 @@
 //! AL source is compiled by the C++ compiler. This crate reads, validates and
 //! executes verified bytecode only. It does not parse or evaluate AL source.
 
+mod architecture;
+mod architecture_v2;
+pub use architecture::{architecture_catalog, architecture_module, architecture_modules, architecture_summary};
+use architecture::validate_architecture_catalog;
+pub use architecture_v2::{architecture_v2_backend, architecture_v2_backends, architecture_v2_catalog, architecture_v2_module, architecture_v2_modules, architecture_v2_summary};
+use architecture_v2::validate_architecture_v2;
+
 use libloading::{Library, Symbol};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as JsonValue};
@@ -1591,7 +1598,8 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
                     let base = frames[frame_index].stack_base;
                     frames.pop();
                     if frames.is_empty() {
-                        return Ok(Control::Finish(output.join("\n")));
+                        return Ok(Control::Finish(output.join("
+")));
                     }
                     if stack.len() < base { return error("Call frame stack underflow"); }
                     stack.truncate(base);
@@ -1608,7 +1616,8 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
                         frames[frame_index].pc = destination;
                     }
                 }
-                HALT => return Ok(Control::Finish(output.join("\n"))),
+                HALT => return Ok(Control::Finish(output.join("
+"))),
                 _ => return error(format!("Unsupported opcode: {op}")),
             }
             Ok(Control::Continue)
@@ -1624,7 +1633,8 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
             }
         }
     }
-    Ok(output.join("\n"))
+    Ok(output.join("
+"))
 }
 
 enum Control { Continue, Finish(String) }
@@ -2530,7 +2540,7 @@ pub fn verify_al_package(package_path: &Path) -> RtResult<JsonValue> {
 }
 
 pub fn self_test() -> bool {
-    if ROOM_FORMAT_VERSION != 10 || RUNTIME_API_VERSION != 1 { return false; }
+    if ROOM_FORMAT_VERSION != 10 || RUNTIME_API_VERSION != 1 || validate_architecture_catalog().is_err() || validate_architecture_v2().is_err() { return false; }
     let sample = test_room_bytes(vec![
         Instruction { op: PUSH_INT, arg: 40, text: String::new() },
         Instruction { op: PUSH_INT, arg: 2, text: String::new() },
@@ -2584,7 +2594,8 @@ mod tests {
         ]);
         let result = run_room_bytes(&bytes, "main", "", build_version());
         assert_eq!(result["ok"], true);
-        assert_eq!(result["output"], "3.75\n4.75");
+        assert_eq!(result["output"], "3.75
+4.75");
     }
 
     #[test]
@@ -2726,6 +2737,42 @@ mod tests {
             assert_eq!(symbol.last(), Some(&0));
             assert!(!symbol[..symbol.len() - 1].contains(&0));
         }
+    }
+
+    #[test]
+    fn master_architecture_registry_matches_the_nine_domain_modules() {
+        validate_architecture_catalog().unwrap();
+
+        let summary = architecture_summary();
+        assert_eq!(summary["moduleCount"], 9);
+        assert_eq!(summary["plannedModules"], 3);
+        assert_eq!(summary["partialModules"], 6);
+
+        let modules = architecture_modules();
+        let names: Vec<&str> = modules.as_array().unwrap()
+            .iter()
+            .map(|module| module["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, vec![
+            "AL.Graphics",
+            "AL.Network",
+            "AL.AI",
+            "AL.Game",
+            "AL.Web",
+            "AL.Data",
+            "AL.Mobile",
+            "AL.System",
+            "AL.Media",
+        ]);
+    }
+
+    #[test]
+    fn architecture_module_lookup_accepts_full_and_short_names() {
+        assert_eq!(architecture_module("AL.Graphics").unwrap()["name"], "AL.Graphics");
+        assert_eq!(architecture_module("graphics").unwrap()["name"], "AL.Graphics");
+        assert_eq!(architecture_module(" MOBILE ").unwrap()["name"], "AL.Mobile");
+        assert!(architecture_module("AL.Unknown").is_none());
+        assert!(architecture_module("").is_none());
     }
 
     #[test]
