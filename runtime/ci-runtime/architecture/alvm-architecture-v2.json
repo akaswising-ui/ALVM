@@ -101,9 +101,9 @@
         "cross-backend collections and error contracts"
       ],
       "backends": [
-        "CPU",
-        "GPU",
-        "Web/Server"
+        "cpu",
+        "gpu",
+        "web"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": []
@@ -121,7 +121,7 @@
         "device services"
       ],
       "backends": [
-        "CPU"
+        "cpu"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -139,8 +139,8 @@
         "secure secrets and permissions"
       ],
       "backends": [
-        "CPU",
-        "Web/Server"
+        "cpu",
+        "web"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -160,8 +160,8 @@
         "streaming data"
       ],
       "backends": [
-        "CPU",
-        "Web/Server"
+        "cpu",
+        "web"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -182,8 +182,8 @@
         "timeouts and cancellation"
       ],
       "backends": [
-        "CPU",
-        "Web/Server"
+        "cpu",
+        "web"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -202,7 +202,7 @@
         "service discovery"
       ],
       "backends": [
-        "Web/Server"
+        "web"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -223,8 +223,8 @@
         "camera and scene graph"
       ],
       "backends": [
-        "CPU",
-        "GPU"
+        "cpu",
+        "gpu"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -245,8 +245,8 @@
         "deterministic simulation"
       ],
       "backends": [
-        "CPU",
-        "GPU"
+        "cpu",
+        "gpu"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -265,8 +265,8 @@
         "streaming"
       ],
       "backends": [
-        "CPU",
-        "GPU"
+        "cpu",
+        "gpu"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -287,8 +287,8 @@
         "iOS host"
       ],
       "backends": [
-        "CPU",
-        "GPU"
+        "cpu",
+        "gpu"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -307,7 +307,7 @@
         "web server runtime"
       ],
       "backends": [
-        "Web/Server"
+        "web"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -327,9 +327,9 @@
         "accelerator providers"
       ],
       "backends": [
-        "CPU",
-        "GPU",
-        "AI Compute"
+        "cpu",
+        "gpu",
+        "ai-compute"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -350,8 +350,8 @@
         "schema migrations"
       ],
       "backends": [
-        "CPU",
-        "Web/Server"
+        "cpu",
+        "web"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -370,8 +370,8 @@
         "robot simulation"
       ],
       "backends": [
-        "CPU",
-        "AI Compute"
+        "cpu",
+        "ai-compute"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -390,8 +390,8 @@
         "XR device integration"
       ],
       "backends": [
-        "CPU",
-        "GPU"
+        "cpu",
+        "gpu"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
@@ -410,8 +410,8 @@
         "camera composition"
       ],
       "backends": [
-        "CPU",
-        "GPU"
+        "cpu",
+        "gpu"
       ],
       "apiPolicy": "Public module API only; implementation details remain private to the module.",
       "dependencies": [
