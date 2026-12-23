@@ -49,7 +49,7 @@ Every module owns its public API and implementation. Modules may depend on decla
 
 | Module | Current status | Scope |
 |---|---|---|
-| `AL.Core` | implemented | Core Foundation |
+| `AL.Core` | partial | Shared runtime foundation; standalone public module facade remains incomplete |
 | `AL.System` | partial | System Services |
 | `AL.Security` | planned | Security |
 | `AL.Data` | partial | Data Processing |
@@ -70,7 +70,7 @@ Every module owns its public API and implementation. Modules may depend on decla
 
 | Backend | Status | Target family |
 |---|---|---|
-| `CPU Backend` | implemented | Android, Windows, Linux, macOS, Servers |
+| `CPU Backend` | partial | Android, Windows, Linux, macOS, Servers |
 | `GPU Backend` | planned | Desktop, Android, Games |
 | `Android Backend` | partial | Android |
 | `Desktop Backend` | partial | Windows, Linux, macOS |
