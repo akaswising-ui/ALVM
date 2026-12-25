@@ -22,6 +22,9 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use zip::write::FileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+mod cross_edition;
+pub use cross_edition::analyze_cross_edition_room_bytes;
+
 pub const RUNTIME_API_VERSION: u32 = 1;
 pub const ROOM_FORMAT_VERSION: u32 = 10;
 pub const BUNDLED_VERSION: &str = "2.1.1";
@@ -2249,6 +2252,25 @@ pub extern "C" fn ci_runtime_plugin_run_room_json(
     let result = std::panic::catch_unwind(|| json_string(run_room_file(
         &ffi_text(room_path), &ffi_text(entry_name), &ffi_text(event_value), build_version(),
     ))).unwrap_or_else(|_| "{\"ok\":false,\"output\":\"\",\"error\":\"Rust runtime module panic\"}".into());
+    into_ffi_string(result)
+}
+
+#[no_mangle]
+pub extern "C" fn ci_runtime_analyze_cross_edition_room_json(
+    room_bytes: *const u8,
+    room_length: usize,
+    target: *const c_char,
+) -> *mut c_char {
+    let result = std::panic::catch_unwind(|| {
+        if room_bytes.is_null() || room_length == 0 {
+            return json_string(json!({"ok": false, "error": "ROOM byte buffer is empty"}));
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(room_bytes, room_length) };
+        match analyze_cross_edition_room_bytes(bytes, &ffi_text(target)) {
+            Ok(report) => json_string(report),
+            Err(error) => json_string(json!({"ok": false, "error": error.0})),
+        }
+    }).unwrap_or_else(|_| r#"{"ok":false,"error":"Cross-edition analyzer panic"}"#.into());
     into_ffi_string(result)
 }
 
