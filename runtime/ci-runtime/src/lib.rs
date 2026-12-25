@@ -497,8 +497,11 @@ struct UiElement {
     y: i64,
     w: i64,
     h: i64,
-    color: u32,}
-#[derive(Default)]struct UiState {
+    color: u32,
+}
+
+#[derive(Default)]
+struct UiState {
     title: String,
     visible: bool,
     elements: Vec<UiElement>,
@@ -995,8 +998,11 @@ fn ui_call(instruction: &Instruction, args: &[RuntimeValue], stack: &mut Vec<Run
             }
             "AL.Collections.removeAt"=>{
                 let index=expect_int_arg(args,1)?;if index<0{return error("AL.Collections.removeAt index out of bounds");}
-                let mut target=array.borrow_mut();if index as usize>=target.items.len(){return error("AL.Collections.removeAt index out of bounds");}                target.items.remove(index as usize);drop(target);stack.push(RuntimeValue::Array(array));
-            }            "AL.Collections.set"=>{                let index=expect_int_arg(args,1)?;let value=args.get(2).cloned().ok_or_else(||RuntimeError("AL.Collections.set missing value".into()))?;
+                let mut target=array.borrow_mut();if index as usize>=target.items.len(){return error("AL.Collections.removeAt index out of bounds");}
+                target.items.remove(index as usize);drop(target);stack.push(RuntimeValue::Array(array));
+            }
+            "AL.Collections.set"=>{
+                let index=expect_int_arg(args,1)?;let value=args.get(2).cloned().ok_or_else(||RuntimeError("AL.Collections.set missing value".into()))?;
                 if index<0{return error("AL.Collections.set index out of bounds");}let mut target=array.borrow_mut();
                 if index as usize>=target.items.len(){return error("AL.Collections.set index out of bounds");}
                 if target.element_kind!=value_kind(&value) as u64{return error("AL.Collections.set element type mismatch");}
@@ -1493,9 +1499,12 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
                     let item = array.borrow().items.get(index as usize).cloned()
                         .ok_or_else(|| RuntimeError("Array index out of bounds".into()))?;
                     stack.push(item);
-                }                ARRAY_SET => {                    let value = pop(&mut stack)?;
+                }
+                ARRAY_SET => {
+                    let value = pop(&mut stack)?;
                     let index = expect_int(pop(&mut stack)?)?;
-                    let base = pop(&mut stack)?;                    let array = match base {
+                    let base = pop(&mut stack)?;
+                    let array = match base {
                         RuntimeValue::Array(value) => value,
                         _ => return error("Array assignment on non-array value"),
                     };
@@ -1991,10 +2000,13 @@ fn install_update(package_path: &str, root: &Path, abi: &str) -> RtResult<JsonVa
     }
     let expected_names: HashSet<String> = [
         "manifest.json",
-        "android/arm64-v8a/libci_runtime.so",        "android/armeabi-v7a/libci_runtime.so",    ].into_iter().map(str::to_string).collect();
+        "android/arm64-v8a/libci_runtime.so",
+        "android/armeabi-v7a/libci_runtime.so",
+    ].into_iter().map(str::to_string).collect();
     if names != expected_names {
         return error("Runtime package contains unexpected or missing files");
     }
+
     let manifest_bytes = {
         let mut entry = archive.by_name("manifest.json")
             .map_err(|_| RuntimeError("Runtime manifest is missing".into()))?;
@@ -2493,7 +2505,8 @@ pub fn verify_al_package(package_path: &Path) -> RtResult<JsonValue> {
     if !manifest.libraries.is_empty() || !manifest.dependencies.is_empty() {
         return error("External .AL libraries and dependencies are not supported yet");
     }
-    if manifest.assets.len() > MAX_AL_PACKAGE_ASSETS {        return error(".AL asset count limit exceeded");
+    if manifest.assets.len() > MAX_AL_PACKAGE_ASSETS {
+        return error(".AL asset count limit exceeded");
     }
 
     let mut expected_entries = HashSet::from([
@@ -2506,8 +2519,10 @@ pub fn verify_al_package(package_path: &Path) -> RtResult<JsonValue> {
             || !expected_entries.insert(asset.clone())
         {
             return error("Invalid or duplicate asset path in .AL manifest");
-        }    }
-    if expected_entries != seen {        return error(".AL manifest does not match the archive contents");
+        }
+    }
+    if expected_entries != seen {
+        return error(".AL manifest does not match the archive contents");
     }
 
     let room_bytes = {
