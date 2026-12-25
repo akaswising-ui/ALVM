@@ -22,6 +22,9 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use zip::write::FileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+mod cross_edition;
+pub use cross_edition::analyze_cross_edition_room_bytes;
+
 pub const RUNTIME_API_VERSION: u32 = 1;
 pub const ROOM_FORMAT_VERSION: u32 = 10;
 pub const BUNDLED_VERSION: &str = "2.1.1";
@@ -497,8 +500,7 @@ struct UiElement {
     color: u32,
 }
 
-#[derive(Default)]
-struct UiState {
+#[derive(Default)]struct UiState {
     title: String,
     visible: bool,
     elements: Vec<UiElement>,
@@ -997,8 +999,7 @@ fn ui_call(instruction: &Instruction, args: &[RuntimeValue], stack: &mut Vec<Run
                 let index=expect_int_arg(args,1)?;if index<0{return error("AL.Collections.removeAt index out of bounds");}
                 let mut target=array.borrow_mut();if index as usize>=target.items.len(){return error("AL.Collections.removeAt index out of bounds");}
                 target.items.remove(index as usize);drop(target);stack.push(RuntimeValue::Array(array));
-            }
-            "AL.Collections.set"=>{
+            }            "AL.Collections.set"=>{
                 let index=expect_int_arg(args,1)?;let value=args.get(2).cloned().ok_or_else(||RuntimeError("AL.Collections.set missing value".into()))?;
                 if index<0{return error("AL.Collections.set index out of bounds");}let mut target=array.borrow_mut();
                 if index as usize>=target.items.len(){return error("AL.Collections.set index out of bounds");}
@@ -1497,8 +1498,7 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
                         .ok_or_else(|| RuntimeError("Array index out of bounds".into()))?;
                     stack.push(item);
                 }
-                ARRAY_SET => {
-                    let value = pop(&mut stack)?;
+                ARRAY_SET => {                    let value = pop(&mut stack)?;
                     let index = expect_int(pop(&mut stack)?)?;
                     let base = pop(&mut stack)?;
                     let array = match base {
@@ -1997,8 +1997,7 @@ fn install_update(package_path: &str, root: &Path, abi: &str) -> RtResult<JsonVa
     }
     let expected_names: HashSet<String> = [
         "manifest.json",
-        "android/arm64-v8a/libci_runtime.so",
-        "android/armeabi-v7a/libci_runtime.so",
+        "android/arm64-v8a/libci_runtime.so",        "android/armeabi-v7a/libci_runtime.so",
     ].into_iter().map(str::to_string).collect();
     if names != expected_names {
         return error("Runtime package contains unexpected or missing files");
@@ -2497,8 +2496,7 @@ pub fn verify_al_package(package_path: &Path) -> RtResult<JsonValue> {
             || !expected_entries.insert(asset.clone())
         {
             return error("Invalid or duplicate asset path in .AL manifest");
-        }
-    }
+        }    }
     if expected_entries != seen {
         return error(".AL manifest does not match the archive contents");
     }
