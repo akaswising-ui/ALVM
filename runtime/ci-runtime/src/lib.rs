@@ -497,8 +497,7 @@ struct UiElement {
     y: i64,
     w: i64,
     h: i64,
-    color: u32,
-}
+    color: u32,}
 
 #[derive(Default)]struct UiState {
     title: String,
@@ -997,8 +996,7 @@ fn ui_call(instruction: &Instruction, args: &[RuntimeValue], stack: &mut Vec<Run
             }
             "AL.Collections.removeAt"=>{
                 let index=expect_int_arg(args,1)?;if index<0{return error("AL.Collections.removeAt index out of bounds");}
-                let mut target=array.borrow_mut();if index as usize>=target.items.len(){return error("AL.Collections.removeAt index out of bounds");}
-                target.items.remove(index as usize);drop(target);stack.push(RuntimeValue::Array(array));
+                let mut target=array.borrow_mut();if index as usize>=target.items.len(){return error("AL.Collections.removeAt index out of bounds");}                target.items.remove(index as usize);drop(target);stack.push(RuntimeValue::Array(array));
             }            "AL.Collections.set"=>{
                 let index=expect_int_arg(args,1)?;let value=args.get(2).cloned().ok_or_else(||RuntimeError("AL.Collections.set missing value".into()))?;
                 if index<0{return error("AL.Collections.set index out of bounds");}let mut target=array.borrow_mut();
@@ -1497,8 +1495,7 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
                     let item = array.borrow().items.get(index as usize).cloned()
                         .ok_or_else(|| RuntimeError("Array index out of bounds".into()))?;
                     stack.push(item);
-                }
-                ARRAY_SET => {                    let value = pop(&mut stack)?;
+                }                ARRAY_SET => {                    let value = pop(&mut stack)?;
                     let index = expect_int(pop(&mut stack)?)?;
                     let base = pop(&mut stack)?;
                     let array = match base {
@@ -1997,8 +1994,7 @@ fn install_update(package_path: &str, root: &Path, abi: &str) -> RtResult<JsonVa
     }
     let expected_names: HashSet<String> = [
         "manifest.json",
-        "android/arm64-v8a/libci_runtime.so",        "android/armeabi-v7a/libci_runtime.so",
-    ].into_iter().map(str::to_string).collect();
+        "android/arm64-v8a/libci_runtime.so",        "android/armeabi-v7a/libci_runtime.so",    ].into_iter().map(str::to_string).collect();
     if names != expected_names {
         return error("Runtime package contains unexpected or missing files");
     }
@@ -2252,6 +2248,25 @@ pub extern "C" fn ci_runtime_plugin_run_room_json(
 }
 
 #[no_mangle]
+pub extern "C" fn ci_runtime_analyze_cross_edition_room_json(
+    room_bytes: *const u8,
+    room_length: usize,
+    target: *const c_char,
+) -> *mut c_char {
+    let result = std::panic::catch_unwind(|| {
+        if room_bytes.is_null() || room_length == 0 {
+            return json_string(json!({"ok": false, "error": "ROOM byte buffer is empty"}));
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(room_bytes, room_length) };
+        match analyze_cross_edition_room_bytes(bytes, &ffi_text(target)) {
+            Ok(report) => json_string(report),
+            Err(error) => json_string(json!({"ok": false, "error": error.0})),
+        }
+    }).unwrap_or_else(|_| "{"ok":false,"error":"Cross-edition analyzer panic"}".into());
+    into_ffi_string(result)
+}
+
+#[no_mangle]
 pub extern "C" fn ci_runtime_plugin_free_string(value: *mut c_char) {
     if !value.is_null() { unsafe { drop(CString::from_raw(value)); } }
 }
@@ -2497,8 +2512,7 @@ pub fn verify_al_package(package_path: &Path) -> RtResult<JsonValue> {
         {
             return error("Invalid or duplicate asset path in .AL manifest");
         }    }
-    if expected_entries != seen {
-        return error(".AL manifest does not match the archive contents");
+    if expected_entries != seen {        return error(".AL manifest does not match the archive contents");
     }
 
     let room_bytes = {
