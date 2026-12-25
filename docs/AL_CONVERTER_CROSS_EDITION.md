@@ -19,7 +19,7 @@ The analyzer parses and verifies the canonical v10 file before reporting compati
 
 The Browser Edition currently converts this scalar instruction subset:
 
-- PUSH_INT, PUSH_STRING, PUSH_BOOL
+- PUSH_INT, PUSH_STRING, PUSH_BOOL, PUSH_FLOAT, PUSH_DOUBLE
 - LOAD, STORE
 - ADD, SUB, MUL, DIV, MOD, NEG, NOT
 - EQ, NE, LT, GT, LE, GE, AND, OR
