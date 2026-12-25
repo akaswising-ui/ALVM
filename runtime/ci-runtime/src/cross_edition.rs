@@ -9,6 +9,7 @@ use super::*;
 const BROWSER_PORTABLE_OPS: &[u8] = &[
     PUSH_INT, PUSH_STRING, PUSH_BOOL, LOAD, STORE, ADD, SUB, MUL, DIV, MOD,
     NEG, NOT, EQ, NE, LT, GT, LE, GE, AND, OR, JUMP, JUMP_FALSE, PRINT, HALT,
+    PUSH_FLOAT, PUSH_DOUBLE,
 ];
 
 /// Validate a native .room v10 file and return a target-specific compatibility report.
