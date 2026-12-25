@@ -498,7 +498,6 @@ struct UiElement {
     w: i64,
     h: i64,
     color: u32,}
-
 #[derive(Default)]struct UiState {
     title: String,
     visible: bool,
@@ -997,8 +996,7 @@ fn ui_call(instruction: &Instruction, args: &[RuntimeValue], stack: &mut Vec<Run
             "AL.Collections.removeAt"=>{
                 let index=expect_int_arg(args,1)?;if index<0{return error("AL.Collections.removeAt index out of bounds");}
                 let mut target=array.borrow_mut();if index as usize>=target.items.len(){return error("AL.Collections.removeAt index out of bounds");}                target.items.remove(index as usize);drop(target);stack.push(RuntimeValue::Array(array));
-            }            "AL.Collections.set"=>{
-                let index=expect_int_arg(args,1)?;let value=args.get(2).cloned().ok_or_else(||RuntimeError("AL.Collections.set missing value".into()))?;
+            }            "AL.Collections.set"=>{                let index=expect_int_arg(args,1)?;let value=args.get(2).cloned().ok_or_else(||RuntimeError("AL.Collections.set missing value".into()))?;
                 if index<0{return error("AL.Collections.set index out of bounds");}let mut target=array.borrow_mut();
                 if index as usize>=target.items.len(){return error("AL.Collections.set index out of bounds");}
                 if target.element_kind!=value_kind(&value) as u64{return error("AL.Collections.set element type mismatch");}
@@ -1497,8 +1495,7 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
                     stack.push(item);
                 }                ARRAY_SET => {                    let value = pop(&mut stack)?;
                     let index = expect_int(pop(&mut stack)?)?;
-                    let base = pop(&mut stack)?;
-                    let array = match base {
+                    let base = pop(&mut stack)?;                    let array = match base {
                         RuntimeValue::Array(value) => value,
                         _ => return error("Array assignment on non-array value"),
                     };
@@ -1998,7 +1995,6 @@ fn install_update(package_path: &str, root: &Path, abi: &str) -> RtResult<JsonVa
     if names != expected_names {
         return error("Runtime package contains unexpected or missing files");
     }
-
     let manifest_bytes = {
         let mut entry = archive.by_name("manifest.json")
             .map_err(|_| RuntimeError("Runtime manifest is missing".into()))?;
@@ -2262,7 +2258,7 @@ pub extern "C" fn ci_runtime_analyze_cross_edition_room_json(
             Ok(report) => json_string(report),
             Err(error) => json_string(json!({"ok": false, "error": error.0})),
         }
-    }).unwrap_or_else(|_| "{"ok":false,"error":"Cross-edition analyzer panic"}".into());
+    }).unwrap_or_else(|_| r#"{"ok":false,"error":"Cross-edition analyzer panic"}"#.into());
     into_ffi_string(result)
 }
 
@@ -2497,8 +2493,7 @@ pub fn verify_al_package(package_path: &Path) -> RtResult<JsonValue> {
     if !manifest.libraries.is_empty() || !manifest.dependencies.is_empty() {
         return error("External .AL libraries and dependencies are not supported yet");
     }
-    if manifest.assets.len() > MAX_AL_PACKAGE_ASSETS {
-        return error(".AL asset count limit exceeded");
+    if manifest.assets.len() > MAX_AL_PACKAGE_ASSETS {        return error(".AL asset count limit exceeded");
     }
 
     let mut expected_entries = HashSet::from([
