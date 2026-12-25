@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 fn usage() {
     eprintln!(
-        "CI Runtime (Rust)\n\nUsage:\n  ci-runtime self-test\n  ci-runtime run <file.room> [--event <handler> <value>]..."
+        "CI Runtime (Rust)\n\nUsage:\n  ci-runtime self-test\n  ci-runtime analyze <file.room> --target <browser|native>\n  ci-runtime run <file.room> [--event <handler> <value>]..."
     );
 }
 
@@ -17,6 +17,29 @@ fn main() -> ExitCode {
         }
         eprintln!("CI Runtime self-test failed");
         return ExitCode::FAILURE;
+    }
+
+    if args.len() == 5 && args[1] == "analyze" && args[3] == "--target" {
+        let bytes = match std::fs::read(&args[2]) {
+            Ok(value) => value,
+            Err(error) => {
+                eprintln!("Cannot read .room file: {error}");
+                return ExitCode::FAILURE;
+            }
+        };
+        match ci_runtime::analyze_cross_edition_room_bytes(&bytes, &args[4]) {
+            Ok(report) => {
+                println!("{}", serde_json::to_string_pretty(&report).unwrap_or_else(|_| report.to_string()));
+                if report["compatible"].as_bool() == Some(true) {
+                    return ExitCode::SUCCESS;
+                }
+                return ExitCode::from(3);
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                return ExitCode::FAILURE;
+            }
+        }
     }
 
     if args.len() < 3 || args[1] != "run" {
