@@ -146,6 +146,9 @@ function fromNative(bytes: Uint8Array): Conversion {
     diagnostics.push({ level: 'error', message: 'The native entry function must be a global void main() with no parameters.' });
   }
   if (fn) {
+    if (fn.code[fn.code.length - 1]?.op !== OPCODES.HALT) {
+      diagnostics.push({ level: 'error', message: 'Native main() must end with HALT before it can be represented by the Browser preview VM.' });
+    }
     const code: PreviewInstruction[] = [];
     for (let pc = 0; pc < fn.code.length; pc++) {
       const ins = fn.code[pc];
@@ -243,7 +246,12 @@ function toNative(bytes: Uint8Array): Conversion {
       diagnostics.push({ level: 'error', message: 'Duplicate Browser variable slot ' + variable.slot + '.' });
     } else slots.add(variable.slot);
   }
-  const localCount = slots.size ? Math.max(...slots) + 1 : 0;
+  let highestSlot = -1;
+  for (const slot of slots) if (slot > highestSlot) highestSlot = slot;
+  const localCount = highestSlot + 1;
+  if (slots.size !== localCount) {
+    diagnostics.push({ level: 'error', message: 'Browser local slots must be contiguous from zero; sparse slot tables cannot be represented without changing variable indexes.' });
+  }
   const mapping: Record<string, number> = {
     ADD: OPCODES.ADD, SUB: OPCODES.SUB, MUL: OPCODES.MUL, DIV: OPCODES.DIV, MOD: OPCODES.MOD,
     NEG: OPCODES.NEG, NOT: OPCODES.NOT, EQ: OPCODES.EQ, NE: OPCODES.NE, LT: OPCODES.LT,
@@ -309,8 +317,8 @@ function toNative(bytes: Uint8Array): Conversion {
     }
     nativeCode.push({ op, arg, text });
   }
-  if (!nativeCode.some(item => item.op === OPCODES.HALT)) {
-    diagnostics.push({ level: 'error', message: 'Browser main program has no HALT instruction.' });
+  if (nativeCode[nativeCode.length - 1]?.op !== OPCODES.HALT) {
+    diagnostics.push({ level: 'error', message: 'Browser main program must end with HALT so every fall-through path has a valid native terminal instruction.' });
   }
   if (!diagnostics.some(item => item.level === 'error')) {
     const writer = new Writer();
