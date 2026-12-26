@@ -670,6 +670,8 @@ AL.print(scores.length);`}</pre>
               <pre>{`+  -  *  /  %  ==  !=  <  >  <=  >=  &&  ||  !
 if (active && score > 5) {
     AL.print(score);
+} else if (active) {
+    AL.print("active");
 } else {
     AL.print("other");
 }
