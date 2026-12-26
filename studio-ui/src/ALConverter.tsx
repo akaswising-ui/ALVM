@@ -186,11 +186,21 @@ function fromNative(bytes: Uint8Array): Conversion {
       } else if (ins.op === OPCODES.PUSH_FLOAT) {
         const raw = new ArrayBuffer(4);
         new DataView(raw).setUint32(0, Number(BigInt.asUintN(32, ins.arg)), true);
-        code.push({ op, arg: new DataView(raw).getFloat32(0, true) });
+        const value = new DataView(raw).getFloat32(0, true);
+        if (!Number.isFinite(value)) {
+          diagnostics.push({ level: 'error', message: 'Non-finite float at main[' + pc + '] cannot be represented safely in the Browser preview.' });
+          continue;
+        }
+        code.push({ op, arg: value });
       } else if (ins.op === OPCODES.PUSH_DOUBLE) {
         const raw = new ArrayBuffer(8);
         new DataView(raw).setBigInt64(0, ins.arg, true);
-        code.push({ op, arg: new DataView(raw).getFloat64(0, true) });
+        const value = new DataView(raw).getFloat64(0, true);
+        if (!Number.isFinite(value)) {
+          diagnostics.push({ level: 'error', message: 'Non-finite double at main[' + pc + '] cannot be represented safely in the Browser preview.' });
+          continue;
+        }
+        code.push({ op, arg: value });
       } else {
         const numeric = Number(ins.arg);
         if (!Number.isSafeInteger(numeric)) {
