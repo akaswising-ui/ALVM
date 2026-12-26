@@ -351,3 +351,12 @@ UI.stopLoop();
 - `UI.setVelocityY(id, velocity)` sets the vertical velocity in logical pixels per second for an existing rectangle, circle or sprite. The velocity must be a finite `double` within ±100000.
 - `UI.physicsStep(id, gravity, deltaSeconds)` advances that object's vertical motion using a semi-implicit Euler step. Both values must be finite `double` values; gravity is limited to ±10000 and deltaSeconds to 0–0.1 seconds. This is a vertical gravity integrator, not a full rigid-body physics solver; horizontal velocity, restitution, friction and collision response are not implemented.
 - The APIs are implemented in the C++ desktop VM and Rust CI Runtime, use existing `UiCall` bytecode and keep `.room v10` unchanged. Android Game2DView and the standalone Player render sprite assets from the APK's `assets/` directory.
+
+
+## Additional control-flow and numeric APIs
+
+- `else if` is supported directly in native AL source. It is parsed as a nested conditional statement and lowers to the existing `Jump` / `JumpFalse` instructions.
+- `double AL.Math.hypot(double x, double y)` returns the Euclidean length using the host's overflow-resistant hypot implementation.
+- `double AL.Math.lerp(double from, double to, double amount)` returns `from + (to - from) * amount`. The amount is not clamped; values outside 0–1 perform extrapolation.
+- Both math APIs are implemented in the C++ desktop VM and Rust CI Runtime, use the existing `UiCall` instruction, and preserve `.room v10` compatibility.
+- Void functions and `main()` always receive a terminal `Ret` or `Halt` instruction after their source body. This ensures that a false conditional branch can safely target the end of a body whose other branch returns early.
