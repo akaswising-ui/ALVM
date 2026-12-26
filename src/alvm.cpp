@@ -941,6 +941,8 @@ static void execute(const BytecodeProgram& program,const std::string& entryName=
             else if(i.text=="AL.Math.radians")result=value*3.14159265358979323846/180.0;
             else if(i.text=="AL.Math.degrees")result=value*180.0/3.14159265358979323846;
             else if(i.text=="AL.Math.atan2")result=std::atan2(value,asDouble(1));
+            else if(i.text=="AL.Math.hypot")result=std::hypot(value,asDouble(1));
+            else if(i.text=="AL.Math.lerp")result=value+(asDouble(1)-value)*asDouble(2);
             else throw Error("Unknown AL.Math API: "+i.text);
             if(!std::isfinite(result))throw Error("AL.Math result is not finite");stack.emplace_back(result);
           }
