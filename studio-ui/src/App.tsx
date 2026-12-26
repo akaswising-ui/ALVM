@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ChessPlayer from './ChessPlayer';
 import Libraries from './Libraries';
 import WebsiteBuilder from './WebsiteBuilder';
+import ALConverter from './ALConverter';
 import './builder.css';
 import {
   Activity, BookOpen, Braces, Boxes, Code2, FileCode2, FolderOpen, Globe,
@@ -32,7 +33,7 @@ type Token = { type: string; value: string; line: number };
 type Instruction = { op: string; arg?: Value | number | { name: string; argc: number } };
 type GameObject = { id: string; kind: 'rect' | 'circle' | 'text'; x: number; y: number; w: number; h: number; color: string; text?: string; size?: number };
 type GameScene = { width: number; height: number; background: string; objects: GameObject[]; buttons: { id: string; label: string }[]; controls: { button: string; target: string; dx: number; dy: number }[]; chess?: boolean };
-type VarInfo = { name: string; type: 'int' | 'string' | 'boolean'; slot: number };
+type VarInfo = { name: string; type: 'int' | 'string' | 'boolean' | 'any'; slot: number };
 type Program = { code: Instruction[]; vars: VarInfo[] };
 
 const sample = "// Write your AL program here.\nclass Main {\n    public static void main() {\n        AL.print(\"Hello from AL\");\n    }\n}";
@@ -304,8 +305,8 @@ function runVM(code: Instruction[], vars: VarInfo[]) {
       const value = pop();
       const info = vars[Number(arg)];
       if (!info) throw new Error('ALVM: invalid variable slot');
-      const valid = info.type === 'int'
-        ? typeof value === 'number' && Number.isInteger(value)
+      const valid = info.type === 'any' ? true
+        : info.type === 'int' ? typeof value === 'number' && Number.isInteger(value)
         : info.type === 'string' ? typeof value === 'string' : typeof value === 'boolean';
       if (!valid) throw new Error('ALVM: type error. ' + info.name + ' requires ' + info.type);
       memory[info.slot] = value;
@@ -414,6 +415,7 @@ export default function App() {
   const [showReference, setShowReference] = useState(false);
   const [showLibraries, setShowLibraries] = useState(false);
   const [showWebsiteBuilder, setShowWebsiteBuilder] = useState(false);
+  const [showConverter, setShowConverter] = useState(false);
   const [gameScene, setGameScene] = useState<GameScene | null>(null);
   const [activeControl, setActiveControl] = useState<string | null>(null);
   useEffect(() => {
@@ -622,7 +624,8 @@ export default function App() {
           <button className="side-button" onClick={openRuntimeManager} title="Open CI Runtime Manager"><Activity size={18} /><span>Runtime</span></button>
           <button className="side-button" onClick={openFileManager} title="Open project File Manager"><FolderOpen size={18} /><span>File Manager</span></button>
           <button className="side-button" onClick={importFile} title="Import an AL, ROOM or runtime file"><Upload size={18} /><span>File Importer</span></button>
-          <button className="side-button" onClick={() => { setShowWebsiteBuilder(true); setShowLibraries(false); setShowReference(false); }} title="Open Website Builder"><Globe size={18} /><span>Website Builder</span></button>
+          <button className="side-button" onClick={() => { setShowConverter(true); setShowWebsiteBuilder(false); setShowLibraries(false); setShowReference(false); }} title="Open Native and Browser AL Converter"><Braces size={18} /><span>AL Converter</span></button>
+          <button className="side-button" onClick={() => { setShowWebsiteBuilder(true); setShowConverter(false); setShowLibraries(false); setShowReference(false); }} title="Open Website Builder"><Globe size={18} /><span>Website Builder</span></button>
           <div className="info-card">
             <b><Activity size={15} /> VM STATUS</b>
             <p><span>Architecture</span><strong>Verified bytecode</strong></p>
@@ -641,7 +644,7 @@ export default function App() {
               <button onClick={() => fileInput.current?.click()}><Upload size={14} />Open</button>
             </div>
           </div>
-          {showWebsiteBuilder ? <WebsiteBuilder /> : showLibraries ? <Libraries onOpenWebsite={() => { setShowWebsiteBuilder(true); setShowLibraries(false); }} /> : showReference ? (
+          {showWebsiteBuilder ? <WebsiteBuilder /> : showConverter ? <ALConverter /> : showLibraries ? <Libraries onOpenWebsite={() => { setShowWebsiteBuilder(true); setShowConverter(false); setShowLibraries(false); }} /> : showReference ? (
             <div className="reference">
               <h2>AL Language Reference</h2>
               <p>AL uses Python-influenced English keyword spellings, Java-like source-code structure, and C++-influenced strict type and compile-time rules. The lexer, parser, compiler, bytecode and runtime are AL's own.</p>
