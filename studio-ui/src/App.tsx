@@ -515,10 +515,18 @@ export default function App() {
     }
     const program = compile();
     if (!program) return;
+    const blob = encodeRoom(program);
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename.replace(/\\.al$/i, '') + '.browser.room';
+    anchor.click();
+    URL.revokeObjectURL(url);
     log([
-      '✓ Browser preview bytecode compiled in memory.',
-      'This browser preview cannot export the native ALRM .room v10 format.',
-      'Use ALVM Studio with its native C++ compiler and CI Runtime host for a real .room file.'
+      '✓ Browser preview bytecode exported.',
+      'Format: Browser ALVM ROOM v1 (ALVM header + JSON payload).',
+      'This is an interchange file, not canonical native ALRM .room v10.',
+      'Use AL Converter → Browser to Native to create a portable .room v10 file.'
     ], 'COMPILED');
   };
   const packageAl = () => {
@@ -706,7 +714,7 @@ UI.circle("player", 80, 120, 18, 4294901760);`}</pre>
           <div className="action-bar">
             <div>
               <button className="run-button" onClick={run}><Play size={15} fill="currentColor" />Run</button>
-              <button className="compile-button" onClick={compileRoom}><Braces size={15} />{window.Android ? "Compile .room" : "Compile preview"}</button>
+              <button className="compile-button" onClick={compileRoom}><Braces size={15} />{window.Android ? "Compile .room v10" : "Export Browser .room"}</button>
               <button className="execute-button" onClick={executeRoom}><Terminal size={15} />{window.Android ? "Execute .room" : "Execute preview"}</button>
               <button className="package-button" onClick={packageAl}><Package size={15} />Package .AL</button>
             </div>
