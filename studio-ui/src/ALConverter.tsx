@@ -369,16 +369,33 @@ export default function ALConverter() {
 
   const download = () => {
     if (!report?.bytes) return;
-    const buffer = report.bytes.buffer.slice(
-      report.bytes.byteOffset,
-      report.bytes.byteOffset + report.bytes.byteLength
-    ) as ArrayBuffer;
-    const url = URL.createObjectURL(new Blob([buffer], { type: 'application/octet-stream' }));
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = report.filename;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    try {
+      if (window.Android?.saveConvertedFile) {
+        if (report.bytes.byteLength > 32 * 1024 * 1024) {
+          setError('Android Save picker supports converted files up to 32 MiB.');
+          return;
+        }
+        let binary = '';
+        for (let offset = 0; offset < report.bytes.length; offset += 0x8000) {
+          const end = Math.min(offset + 0x8000, report.bytes.length);
+          binary += String.fromCharCode(...report.bytes.subarray(offset, end));
+        }
+        window.Android.saveConvertedFile(report.filename, btoa(binary));
+        return;
+      }
+      const buffer = report.bytes.buffer.slice(
+        report.bytes.byteOffset,
+        report.bytes.byteOffset + report.bytes.byteLength
+      ) as ArrayBuffer;
+      const url = URL.createObjectURL(new Blob([buffer], { type: 'application/octet-stream' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = report.filename;
+      anchor.click();
+      URL.revokeObjectURL(url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
   };
 
   return (
