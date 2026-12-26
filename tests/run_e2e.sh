@@ -8,6 +8,14 @@ trap 'rm -rf "$TMP"' EXIT
 "$BIN" compile "$ROOT/examples/hello.al" -o "$TMP/hello.room"
 test "$("$BIN" run "$TMP/hello.room")" = "30"
 
+"$BIN" compile "$ROOT/examples/jump_fix_and_math.al" -o "$TMP/jump-fix-and-math.room"
+JUMP_FIX_EXPECTED="$(printf 'continued\ntwo\n5\n12.5')"
+JUMP_FIX_ACTUAL="$("$BIN" run "$TMP/jump-fix-and-math.room")"
+if [[ "$JUMP_FIX_ACTUAL" != "$JUMP_FIX_EXPECTED" ]]; then
+  printf 'jump-fix/math expected:\n%s\nactual:\n%s\n' "$JUMP_FIX_EXPECTED" "$JUMP_FIX_ACTUAL" >&2
+  exit 1
+fi
+
 "$BIN" compile "$ROOT/examples/control_flow.al" -o "$TMP/control.room"
 CONTROL_EXPECTED="$(printf 'sum is ten\n10')"
 test "$("$BIN" run "$TMP/control.room")" = "$CONTROL_EXPECTED"
