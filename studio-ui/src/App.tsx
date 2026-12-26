@@ -19,6 +19,7 @@ type AndroidBridgeApi = {
   importFile?: () => void;
   showCiRuntimeManager?: () => void;
   createAlPackage?: (source: string, name: string) => void;
+  saveConvertedFile?: (fileName: string, base64Data: string) => void;
 };
 
 declare global {
