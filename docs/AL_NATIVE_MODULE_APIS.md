@@ -148,3 +148,10 @@ This is not yet a separately compiled module object format, import/export
 visibility model, versioned dependency solver, cycle detector, incremental
 build cache or multi-module ALPK manifest. The existing `.AL` package format
 remains single-entry-module.
+
+
+## Additional math APIs
+
+- `double AL.Math.hypot(double x, double y)`: overflow-resistant Euclidean magnitude.
+- `double AL.Math.lerp(double from, double to, double amount)`: linear interpolation; `amount` is not clamped and therefore also supports extrapolation.
+- Both functions are implemented by the C++ compiler/type checker, C++ desktop VM and Rust CI Runtime through the existing `UiCall` instruction. No new `.room` opcode or format revision is required.
