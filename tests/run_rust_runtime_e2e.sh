@@ -13,6 +13,11 @@ HELLO="$("$RUST_RUNNER" run "$WORK/hello.room")"
 printf '%s\n' "$HELLO" | grep -q '"ok":true'
 printf '%s\n' "$HELLO" | grep -q '"output":"30"'
 
+"$ALVM_BIN" compile "$ROOT/examples/jump_fix_and_math.al" -o "$WORK/jump-fix-and-math.room"
+JUMP_FIX="$("$RUST_RUNNER" run "$WORK/jump-fix-and-math.room")"
+printf '%s\n' "$JUMP_FIX" | grep -q '"ok":true'
+printf '%s\n' "$JUMP_FIX" | grep -Fq '"output":"continued\ntwo\n5\n12.5"'
+
 "$ALVM_BIN" compile "$ROOT/examples/window_gate.al" -o "$WORK/window-gate.room"
 WINDOW_OPEN="$("$RUST_RUNNER" run "$WORK/window-gate.room")"
 printf '%s\n' "$WINDOW_OPEN" | grep -q '"ok":true'

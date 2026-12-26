@@ -27,9 +27,19 @@ The Browser Edition currently converts this scalar instruction subset:
 
 The Browser converter accepts one global `void main()` function, no classes, no helper functions, and no host API calls. Browser-to-Native conversion compiles supported Browser AL source and emits the canonical ALRM v10 binary layout. Native-to-Browser conversion validates the v10 sections and imports the portable subset into the current Browser runtime.
 
-## Explicitly unsupported in this first slice
+## Studio converter currently implemented
 
-Arrays, object allocation, fields, helper functions, recursion, generics, native host APIs, browser host APIs, UI_CALL adapters, and full Native/Browser graphics or networking parity are not converted yet. Such programs fail conversion with a compatibility diagnostic. The original source and bytecode remain unchanged.
+The offline Studio UI includes an AL Converter panel with both directions:
+
+- Native → Browser reads canonical ALRM .room v10, checks the header, sections, function shape, scalar opcodes, local slots and jump destinations, then writes the Browser ALVM ROOM v1 container.
+- Browser → Native reads the Browser ALVM ROOM v1 container, validates instructions, local slots and branch targets, then writes canonical ALRM .room v10 with one global void main() function.
+- Unsupported instructions block export and are listed with instruction locations. The converter does not delete unsupported instructions or modify the selected source file.
+- Native-to-Browser reports loss of source variable names and declared types because those are not serialized in native .room v10. It creates synthetic slot_N names with dynamic Browser types.
+- Browser-to-Native reports that Browser variable names and declarations are not represented in the native .room v10 function metadata.
+
+## Explicitly unsupported in this slice
+
+Arrays, object allocation, fields, helper functions, recursion, generics, native host APIs, browser host APIs, UI_CALL adapters, Browser GAME_CALL preview shortcuts, and full Native/Browser graphics or networking parity are not converted. Such programs fail conversion with a compatibility diagnostic. The original source and bytecode remain unchanged.
 
 ## Required next milestones
 

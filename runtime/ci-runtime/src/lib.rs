@@ -388,7 +388,7 @@ fn verify(program: &Program) -> RtResult<()> {
                     delta = (if matches!(instruction.text.as_str(),
                         "getInt" | "collides"
                         | "AL.Math.abs" | "AL.Math.min" | "AL.Math.max"
-                        | "AL.Math.sqrt" | "AL.Math.pow" | "AL.Math.floor"
+                        | "AL.Math.sqrt" | "AL.Math.pow" | "AL.Math.floor" | "AL.Math.hypot" | "AL.Math.lerp"
                         | "AL.Math.ceil" | "AL.Math.round"
                         | "AL.String.length" | "AL.String.trim" | "AL.String.upper" | "AL.String.lower"
                         | "AL.String.contains" | "AL.String.startsWith"
@@ -821,6 +821,19 @@ fn ui_call(instruction: &Instruction, args: &[RuntimeValue], stack: &mut Vec<Run
                 let value = double(0)?;
                 if value < 0.0 { return error("AL.Math.sqrt domain error"); }
                 stack.push(RuntimeValue::Double(value.sqrt()));
+            }
+            "AL.Math.hypot" => {
+                let result = double(0)?.hypot(double(1)?);
+                if !result.is_finite() { return error("AL.Math.hypot result is not finite"); }
+                stack.push(RuntimeValue::Double(result));
+            }
+            "AL.Math.lerp" => {
+                let from = double(0)?;
+                let to = double(1)?;
+                let amount = double(2)?;
+                let result = from + (to - from) * amount;
+                if !result.is_finite() { return error("AL.Math.lerp result is not finite"); }
+                stack.push(RuntimeValue::Double(result));
             }
             "AL.Math.pow" => stack.push(RuntimeValue::Double(double(0)?.powf(double(1)?))),
             "AL.Math.floor" | "AL.Math.ceil" | "AL.Math.round" => {
