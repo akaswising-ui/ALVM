@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
     private static final int REQUEST_RUNTIME_UPDATE = 16;
     private static final int REQUEST_EXPORT_AL_PACKAGE = 17;
     private static final int REQUEST_EXPORT_ANDROID_PROJECT = 18;
+    private static final int REQUEST_EXPORT_CONVERTED_FILE = 19;
     private static final String PREFS = "alvm_workspace";
     private static final String PREF_TREE_URI = "workspace_tree_uri";
 
@@ -96,6 +97,8 @@ public class MainActivity extends Activity {
     private Dialog nativeUiDialog;
     private byte[] pendingAlPackage;
     private byte[] pendingAndroidProject;
+    private byte[] pendingConvertedFile;
+    private String pendingConvertedFilename = "Converted.room";
     private final Handler gameLoopHandler = new Handler(Looper.getMainLooper());
     private Runnable gameLoopRunnable;
     private String gameLoopCallback = "";
@@ -1600,6 +1603,40 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void saveConvertedFile(String name, String base64Data) {
+            try {
+                if (base64Data == null || base64Data.length() > 48 * 1024 * 1024) {
+                    throw new IllegalArgumentException("Converted file payload exceeds the 32 MiB Android export limit.");
+                }
+                byte[] bytes = android.util.Base64.decode(base64Data, android.util.Base64.DEFAULT);
+                if (bytes.length < 8 || bytes.length > 32 * 1024 * 1024) {
+                    throw new IllegalArgumentException("Converted .room file must be between 8 bytes and 32 MiB.");
+                }
+                String safeName = name == null ? "Converted.room" : name.trim();
+                safeName = safeName.replaceAll("[^A-Za-z0-9._-]", "_");
+                if (safeName.isEmpty() || safeName.equals(".") || safeName.equals("..")) safeName = "Converted.room";
+                if (!safeName.toLowerCase().endsWith(".room")) safeName += ".room";
+                if (safeName.length() > 128) safeName = safeName.substring(0, 123) + ".room";
+                pendingConvertedFile = bytes;
+                pendingConvertedFilename = safeName;
+                runOnUiThread(() -> {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        intent.setType("application/octet-stream");
+                        intent.putExtra(Intent.EXTRA_TITLE, pendingConvertedFilename);
+                        startActivityForResult(intent, REQUEST_EXPORT_CONVERTED_FILE);
+                    } catch (Exception error) {
+                        pendingConvertedFile = null;
+                        showOutputInWeb("✕ Could not open Save picker: " + error.getMessage(), "ERROR");
+                    }
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> showOutputInWeb("✕ Converted file export failed: " + error.getMessage(), "ERROR"));
+            }
+        }
+
+        @JavascriptInterface
         public String getAppVersion() {
             try {
                 String version = getPackageManager()
@@ -1662,6 +1699,25 @@ public class MainActivity extends Activity {
                 showOutputInWeb("✓ Standalone Android project ZIP saved. Open it in Android Studio and build the APK.", "SUCCESS");
             } catch (Exception error) {
                 showOutputInWeb("✕ Could not save Android project ZIP: " + error.getMessage(), "ERROR");
+            }
+            return;
+        }
+
+        if (requestCode == REQUEST_EXPORT_CONVERTED_FILE) {
+            byte[] convertedBytes = pendingConvertedFile;
+            String convertedName = pendingConvertedFilename;
+            pendingConvertedFile = null;
+            if (resultCode != RESULT_OK || data == null || data.getData() == null || convertedBytes == null) {
+                showOutputInWeb("Converted .room export cancelled.", "READY");
+                return;
+            }
+            try (OutputStream output = getContentResolver().openOutputStream(data.getData())) {
+                if (output == null) throw new IllegalStateException("Android could not open the selected destination.");
+                output.write(convertedBytes);
+                output.flush();
+                showOutputInWeb("✓ Saved " + convertedName + " successfully.", "SUCCESS");
+            } catch (Exception error) {
+                showOutputInWeb("✕ Could not save converted .room file: " + error.getMessage(), "ERROR");
             }
             return;
         }
