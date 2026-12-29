@@ -182,4 +182,49 @@ mod tests {
         let bytes = make_room(&[(HALT, 0, "")]);
         assert!(analyze_cross_edition_room_bytes(&bytes, "web").is_err());
     }
+    #[test]
+    fn rejects_jump_target_past_function_end() {
+        let bytes = make_room(&[
+            (JUMP, 2, ""),
+            (HALT, 0, ""),
+        ]);
+        assert!(analyze_cross_edition_room_bytes(&bytes, "browser").is_err());
+    }
+
+    #[test]
+    fn rejects_jump_target_equal_to_instruction_count() {
+        let bytes = make_room(&[
+            (JUMP_FALSE, 2, ""),
+            (HALT, 0, ""),
+        ]);
+        assert!(analyze_cross_edition_room_bytes(&bytes, "browser").is_err());
+    }
+
+    #[test]
+    fn reports_foreign_host_calls_as_unsupported_for_native_target() {
+        let bytes = make_room(&[
+            (PUSH_STRING, 0, "document.title"),
+            (UI_CALL, 1, "browser.DOM.setTitle"),
+            (HALT, 0, ""),
+        ]);
+        let report = analyze_cross_edition_room_bytes(&bytes, "native").unwrap();
+        assert_eq!(report["compatible"], false);
+        assert_eq!(report["originalPreserved"], true);
+        assert!(report["unsupported"].as_array().unwrap().iter().any(
+            |item| item["kind"] == "host-api" && item["api"] == "browser.DOM.setTitle"
+        ));
+    }
+
+    #[test]
+    fn analysis_never_mutates_the_input_room_bytes() {
+        let bytes = make_room(&[
+            (PUSH_INT, 7, ""),
+            (PRINT, 0, ""),
+            (HALT, 0, ""),
+        ]);
+        let original = bytes.clone();
+        let _ = analyze_cross_edition_room_bytes(&bytes, "browser").unwrap();
+        assert_eq!(bytes, original);
+    }
+
 }
