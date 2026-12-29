@@ -194,7 +194,8 @@ mod tests {
     #[test]
     fn rejects_jump_target_equal_to_instruction_count() {
         let bytes = make_room(&[
-            (JUMP_FALSE, 2, ""),
+            (PUSH_BOOL, 1, ""),
+            (JUMP_FALSE, 3, ""),
             (HALT, 0, ""),
         ]);
         assert!(analyze_cross_edition_room_bytes(&bytes, "browser").is_err());
