@@ -136,8 +136,233 @@ function parseNativeRoom(bytes: Uint8Array) {
   return { classes, functions };
 }
 
+type ParsedNativeRoom = ReturnType<typeof parseNativeRoom>;
+
+function verifyNativeRoom(program: ParsedNativeRoom): void {
+  const { classes, functions } = program;
+  const validType = (value: number) => value <= 11 || (value >= 100 && value < 100 + classes.length);
+  const classNames = new Set<string>();
+  for (let index = 0; index < classes.length; index++) {
+    const current = classes[index];
+    if (!current.name || classNames.has(current.name)) {
+      throw new Error('Bytecode verifier: duplicate or empty class name.');
+    }
+    classNames.add(current.name);
+    if (current.base < -1 || current.base >= index) {
+      throw new Error('Bytecode verifier: invalid class inheritance reference.');
+    }
+    if (current.fieldTypes.some(type => !validType(type))) {
+      throw new Error('Bytecode verifier: invalid class field type.');
+    }
+  }
+
+  if (!functions.length || functions[0].name !== 'main' || functions[0].owner !== -1) {
+    throw new Error('Bytecode verifier: .room must start with a global main function.');
+  }
+  if (functions[0].returnType !== 6 || functions[0].params !== 0) {
+    throw new Error('Bytecode verifier: invalid main function signature.');
+  }
+
+  const functionNames = new Set<string>();
+  const returningUiCalls = new Set([
+    'getInt', 'collides',
+    'AL.Core.version', 'AL.Core.toString',
+    'AL.Math.abs', 'AL.Math.min', 'AL.Math.max', 'AL.Math.clamp', 'AL.Math.sign',
+    'AL.Math.sqrt', 'AL.Math.pow', 'AL.Math.floor', 'AL.Math.ceil', 'AL.Math.round',
+    'AL.Math.sin', 'AL.Math.cos', 'AL.Math.tan', 'AL.Math.asin', 'AL.Math.acos',
+    'AL.Math.atan', 'AL.Math.atan2', 'AL.Math.log', 'AL.Math.log10', 'AL.Math.exp',
+    'AL.Math.radians', 'AL.Math.degrees', 'AL.Math.hypot', 'AL.Math.lerp',
+    'AL.String.length', 'AL.String.trim', 'AL.String.upper', 'AL.String.lower',
+    'AL.String.contains', 'AL.String.startsWith', 'AL.String.endsWith',
+    'AL.String.replace', 'AL.String.isEmpty', 'AL.String.indexOf',
+    'AL.String.lastIndexOf', 'AL.String.repeat',
+    'AL.Collections.size', 'AL.Collections.copy', 'AL.Collections.contains',
+    'AL.Collections.indexOf', 'AL.Collections.append', 'AL.Collections.removeAt',
+    'AL.Collections.clear',
+    'AL.Files.exists', 'AL.Files.readText', 'AL.Files.size', 'AL.Files.delete',
+    'AL.Files.writeText', 'AL.Files.appendText',
+    'AL.System.platform', 'AL.System.uptimeMillis', 'AL.System.randomInt',
+    'AL.Network.resolve', 'AL.Network.canConnect',
+    'AL.Database.put', 'AL.Database.get', 'AL.Database.contains', 'AL.Database.remove',
+    'AL.Audio.isSupported'
+  ]);
+
+  for (let functionIndex = 0; functionIndex < functions.length; functionIndex++) {
+    const fn = functions[functionIndex];
+    if (!fn.name || functionNames.has(fn.name)) {
+      throw new Error('Bytecode verifier: duplicate or empty function name.');
+    }
+    functionNames.add(fn.name);
+    if (fn.owner < -1 || fn.owner >= classes.length) {
+      throw new Error('Bytecode verifier: invalid method owner class.');
+    }
+    if (!validType(fn.returnType) || fn.params > fn.locals || fn.locals > 100_000) {
+      throw new Error('Bytecode verifier: invalid function type or local metadata.');
+    }
+    if (fn.owner >= 0 && fn.locals < fn.params + 1) {
+      throw new Error('Bytecode verifier: method has no local slot for its receiver.');
+    }
+    if (!fn.code.length) {
+      throw new Error('Bytecode verifier: empty function body ' + fn.name + '.');
+    }
+
+    const depths = new Map<number, number>([[0, 0]]);
+    const pending = [0];
+    while (pending.length) {
+      const pc = pending.pop()!;
+      const instruction = fn.code[pc];
+      const op = instruction.op;
+      const arg = instruction.arg;
+      let need = 0;
+      let delta = 0;
+
+      if ([OPCODES.LOAD, OPCODES.STORE].includes(op) &&
+          (arg < 0n || arg >= BigInt(fn.locals))) {
+        throw new Error('Bytecode verifier: invalid local slot at ' + fn.name + '[' + pc + '].');
+      }
+      if (op === OPCODES.PUSH_BOOL && arg !== 0n && arg !== 1n) {
+        throw new Error('Bytecode verifier: invalid boolean constant at ' + fn.name + '[' + pc + '].');
+      }
+      if (op === OPCODES.NEW_OBJECT && (arg < 0n || arg >= BigInt(classes.length))) {
+        throw new Error('Bytecode verifier: invalid object class at ' + fn.name + '[' + pc + '].');
+      }
+      if ((op === OPCODES.GET_FIELD || op === OPCODES.SET_FIELD) && (arg < 0n || arg > 100_000n)) {
+        throw new Error('Bytecode verifier: invalid field index at ' + fn.name + '[' + pc + '].');
+      }
+
+      switch (op) {
+        case OPCODES.PUSH_INT:
+        case OPCODES.PUSH_STRING:
+        case OPCODES.PUSH_BOOL:
+        case OPCODES.PUSH_FLOAT:
+        case OPCODES.PUSH_DOUBLE:
+        case OPCODES.LOAD:
+        case OPCODES.NEW_OBJECT:
+          delta = 1;
+          break;
+        case OPCODES.STORE:
+        case OPCODES.JUMP_FALSE:
+        case OPCODES.PRINT:
+        case OPCODES.POP:
+        case OPCODES.ARRAY_LENGTH:
+        case OPCODES.GET_FIELD:
+        case OPCODES.DUP:
+          need = 1;
+          delta = op === OPCODES.DUP ? 1 : -1;
+          break;
+        case OPCODES.ADD:
+        case OPCODES.SUB:
+        case OPCODES.MUL:
+        case OPCODES.DIV:
+        case OPCODES.MOD:
+        case OPCODES.EQ:
+        case OPCODES.NE:
+        case OPCODES.LT:
+        case OPCODES.GT:
+        case OPCODES.LE:
+        case OPCODES.GE:
+        case OPCODES.AND:
+        case OPCODES.OR:
+        case OPCODES.ARRAY_GET:
+          need = 2;
+          delta = -1;
+          break;
+        case OPCODES.ARRAY_SET:
+        case OPCODES.SET_FIELD:
+          need = op === OPCODES.ARRAY_SET ? 3 : 2;
+          delta = op === OPCODES.ARRAY_SET ? -3 : -2;
+          break;
+        case OPCODES.NEW_ARRAY:
+          if (arg < 0n || arg > 100_000n) {
+            throw new Error('Bytecode verifier: invalid array literal size at ' + fn.name + '[' + pc + '].');
+          }
+          need = Number(arg);
+          delta = 1 - need;
+          break;
+        case OPCODES.NEW_ARRAY_SIZED:
+          if (![0n, 1n, 2n, 8n, 9n].includes(arg)) {
+            throw new Error('Bytecode verifier: invalid sized-array element type at ' + fn.name + '[' + pc + '].');
+          }
+          need = 1;
+          break;
+        case OPCODES.UI_CALL:
+          if (arg < 0n || arg > 6n) {
+            throw new Error('Bytecode verifier: invalid host-call argument count at ' + fn.name + '[' + pc + '].');
+          }
+          need = Number(arg);
+          delta = (returningUiCalls.has(instruction.text) ? 1 : 0) - need;
+          break;
+        case OPCODES.CALL: {
+          if (arg <= 0n || arg >= BigInt(functions.length)) {
+            throw new Error('Bytecode verifier: invalid call target at ' + fn.name + '[' + pc + '].');
+          }
+          const target = functions[Number(arg)];
+          need = target.params + (target.owner >= 0 ? 1 : 0);
+          delta = (target.returnType === 6 ? 0 : 1) - need;
+          break;
+        }
+        case OPCODES.RET:
+          need = fn.returnType === 6 ? 0 : 1;
+          break;
+        case OPCODES.JUMP:
+        case OPCODES.HALT:
+          break;
+        default:
+          throw new Error('Bytecode verifier: unsupported opcode ' + op + ' at ' + fn.name + '[' + pc + '].');
+      }
+
+      const before = depths.get(pc)!;
+      if (before < need) {
+        throw new Error('Bytecode verifier: operand-stack underflow at ' + fn.name + '[' + pc + '].');
+      }
+      if (op === OPCODES.RET) {
+        if (before !== need) throw new Error('Bytecode verifier: invalid operand stack at RET in ' + fn.name + '.');
+        continue;
+      }
+      if (op === OPCODES.HALT) {
+        if (functionIndex !== 0 || fn.name !== 'main' || before !== 0) {
+          throw new Error('Bytecode verifier: invalid HALT at ' + fn.name + '[' + pc + '].');
+        }
+        continue;
+      }
+
+      const after = before + delta;
+      if (after < 0 || after > 1_000_000) {
+        throw new Error('Bytecode verifier: operand stack exceeds its safety limit in ' + fn.name + '.');
+      }
+      const visit = (destination: bigint) => {
+        if (destination < 0n || destination >= BigInt(fn.code.length)) {
+          throw new Error('Bytecode verifier: invalid jump target at ' + fn.name + '[' + pc + '].');
+        }
+        const target = Number(destination);
+        const known = depths.get(target);
+        if (known === undefined) {
+          depths.set(target, after);
+          pending.push(target);
+        } else if (known !== after) {
+          throw new Error('Bytecode verifier: inconsistent stack depth at control-flow join in ' + fn.name + '.');
+        }
+      };
+
+      if (op === OPCODES.JUMP) {
+        visit(arg);
+      } else if (op === OPCODES.JUMP_FALSE) {
+        visit(arg);
+        if (pc + 1 < fn.code.length) visit(BigInt(pc + 1));
+        else throw new Error('Bytecode verifier: conditional branch falls off function ' + fn.name + '.');
+      } else {
+        if (pc + 1 >= fn.code.length) {
+          throw new Error('Bytecode verifier: execution can fall off function ' + fn.name + '.');
+        }
+        visit(BigInt(pc + 1));
+      }
+    }
+  }
+}
+
 function fromNative(bytes: Uint8Array): Conversion {
   const parsed = parseNativeRoom(bytes);
+  verifyNativeRoom(parsed);
   const diagnostics: Diagnostic[] = [];
   const fn = parsed.functions[0];
   if (parsed.classes.length) diagnostics.push({ level: 'error', message: 'Native classes, fields or inheritance cannot be represented in the current Browser Edition.' });
@@ -347,9 +572,11 @@ function toNative(bytes: Uint8Array): Conversion {
       writer.i64(instruction.arg);
       writer.string(instruction.text);
     }
+    const nativeBytes = writer.finish();
+    verifyNativeRoom(parseNativeRoom(nativeBytes));
     diagnostics.push({ level: 'warning', message: 'Browser source variable names and declared types are not serialized in native .room v10; only local slot indexes and executable values are retained.' });
     diagnostics.push({ level: 'info', message: 'Browser scalar instructions were encoded as canonical ALRM .room v10. The original Browser .room file was not modified.' });
-    return { bytes: writer.finish(), filename: 'Converted-Native.room', sourceFormat: 'ALVM Browser ROOM v1', targetFormat: 'ALRM .room v10', diagnostics };
+    return { bytes: nativeBytes, filename: 'Converted-Native.room', sourceFormat: 'ALVM Browser ROOM v1', targetFormat: 'ALRM .room v10', diagnostics };
   }
   return { filename: 'Converted-Native.room', sourceFormat: 'ALVM Browser ROOM v1', targetFormat: 'ALRM .room v10', diagnostics };
 }
