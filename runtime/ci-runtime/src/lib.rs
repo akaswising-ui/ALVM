@@ -92,6 +92,7 @@ const MAX_INSTRUCTIONS: usize = 1_000_000;
 const MAX_STRING_BYTES: usize = 1_000_000;
 const MAX_ARRAY_ITEMS: usize = 100_000;
 const MAX_CALL_DEPTH: usize = 1024;
+const MAX_ACTIVE_FRAME_LOCAL_SLOTS: usize = 1_000_000;
 const MAX_PACKAGE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_RUNTIME_LIBRARY_BYTES: u64 = 24 * 1024 * 1024;
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
@@ -1329,6 +1330,10 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
         }
         entry_locals[0] = Some(RuntimeValue::String(callback_value));
     }
+    let mut active_local_slots = entry_locals.len();
+    if active_local_slots > MAX_ACTIVE_FRAME_LOCAL_SLOTS {
+        return error("Entry frame exceeds the active local-slot budget");
+    }
     let mut frames = vec![Frame { function_id: entry_index, pc: 0, locals: entry_locals, stack_base: 0 }];
     let mut stack = Vec::<RuntimeValue>::new();
 
@@ -1583,6 +1588,9 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
                     let target = usize::try_from(arg).map_err(|_| RuntimeError("Invalid call target".into()))?;
                     let callee = functions.get(target).ok_or_else(|| RuntimeError("Invalid call target".into()))?;
                     if frames.len() >= MAX_CALL_DEPTH { return error("Maximum call depth exceeded"); }
+                    if callee.local_count > MAX_ACTIVE_FRAME_LOCAL_SLOTS.saturating_sub(active_local_slots) {
+                        return error("Maximum active frame local-slot budget exceeded");
+                    }
                     let count = callee.parameter_count + if callee.owner_class_id >= 0 { 1 } else { 0 };
                     if stack.len() < count { return error("Call argument stack underflow"); }
                     let args = if count == 0 { Vec::new() } else { stack.split_off(stack.len() - count) };
@@ -1599,13 +1607,17 @@ fn execute(program: &Program, entry_name: &str, event_value: &str, state: &mut U
                     for (index, value) in args.into_iter().enumerate() {
                         locals[index] = Some(value);
                     }
+                    active_local_slots += callee.local_count;
                     frames.push(Frame { function_id: target, pc: 0, locals, stack_base: stack.len() });
                 }
                 RET => {
                     let returns_value = function.return_type != TYPE_VOID;
                     let result = if returns_value { Some(pop(&mut stack)?) } else { None };
                     let base = frames[frame_index].stack_base;
+                    let frame_local_slots = frames[frame_index].locals.len();
+                    if frame_local_slots > active_local_slots { return error("Call frame local-slot accounting underflow"); }
                     frames.pop();
+                    active_local_slots -= frame_local_slots;
                     if frames.is_empty() {
                         return Ok(Control::Finish(output.join("\n")));
                     }
