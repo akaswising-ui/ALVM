@@ -2617,6 +2617,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn recursive_frames_cannot_exceed_the_total_local_slot_budget() {
+        let program = Program {
+            classes: Vec::new(),
+            functions: vec![
+                Function {
+                    name: "main".into(),
+                    owner_class_id: -1,
+                    return_type: TYPE_VOID,
+                    parameter_count: 0,
+                    local_count: 0,
+                    code: vec![
+                        Instruction { op: CALL, arg: 1, text: String::new() },
+                        Instruction { op: HALT, arg: 0, text: String::new() },
+                    ],
+                },
+                Function {
+                    name: "recurse".into(),
+                    owner_class_id: -1,
+                    return_type: TYPE_VOID,
+                    parameter_count: 0,
+                    local_count: MAX_LOCALS,
+                    code: vec![
+                        Instruction { op: CALL, arg: 1, text: String::new() },
+                        Instruction { op: RET, arg: 0, text: String::new() },
+                    ],
+                },
+            ],
+        };
+
+        let result = execute(&program, "main", "", &mut UiState::new());
+        let error = result.expect_err("recursive calls must stop at the frame-slot budget");
+        assert!(error.0.contains("Maximum active frame local-slot budget exceeded"));
+    }
+
+    #[test]
     fn rust_runtime_executes_float_and_double_bytecode() {
         let bytes = test_room_bytes(vec![
             Instruction { op: PUSH_FLOAT, arg: f32::to_bits(1.5) as i64, text: String::new() },
