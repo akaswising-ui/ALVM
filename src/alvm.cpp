@@ -834,6 +834,9 @@ static bool uiElementsCollide(const UiElement& a,const UiElement& b){
   if(!bounds(a,left)||!bounds(b,right))return false;
   return left[0]<right[2]&&left[2]>right[0]&&left[1]<right[3]&&left[3]>right[1];
 }
+static constexpr size_t kMaxCallDepth = 1024;
+static constexpr size_t kMaxActiveFrameLocalSlots = 1000000;
+
 static void execute(const BytecodeProgram& program,const std::string& entryName="main",const std::string& eventValue=""){
   verify(program);const auto& functions=program.functions;const auto& classes=program.classes;
   struct Frame{size_t function=0,pc=0;std::vector<std::optional<Value>> locals;size_t stackBase=0;};
@@ -860,6 +863,8 @@ static void execute(const BytecodeProgram& program,const std::string& entryName=
     }
     entry.locals[0]=callbackValue;
   }
+  size_t activeLocalSlots=entry.locals.size();
+  if(activeLocalSlots>kMaxActiveFrameLocalSlots)throw Error("Entry frame exceeds the active local-slot budget");
   std::vector<Frame> frames;frames.push_back(std::move(entry));
   while(!frames.empty()){
     Frame& frame=frames.back();const auto& fn=functions[frame.function];if(frame.pc>=fn.code.size())throw Error("Instruction pointer outside function");const auto& i=fn.code[frame.pc++];
@@ -1132,12 +1137,13 @@ static void execute(const BytecodeProgram& program,const std::string& entryName=
       case Op::GetField:{Value base=pop();auto obj=std::get_if<ObjectPtr>(&base);if(!obj||!*obj)throw Error("Field read on non-object value");if(i.arg<0||(uint64_t)i.arg>=(*obj)->fields.size())throw Error("Object field index out of bounds");stack.push_back((*obj)->fields[(size_t)i.arg]);break;}
       case Op::SetField:{Value value=pop(),base=pop();auto obj=std::get_if<ObjectPtr>(&base);if(!obj||!*obj)throw Error("Field write on non-object value");if(i.arg<0||(uint64_t)i.arg>=(*obj)->fields.size())throw Error("Object field index out of bounds");Type expected=classes[(*obj)->classId].fieldTypes[(size_t)i.arg];size_t actual=value.index();size_t expectedIndex=expected==Type::Int?0:expected==Type::String?1:expected==Type::Bool?2:expected==Type::Float?5:6;if(actual!=expectedIndex)throw Error("Object field type mismatch");(*obj)->fields[(size_t)i.arg]=std::move(value);break;}
       case Op::Call:{
-        size_t target=(size_t)i.arg;const auto& callee=functions[target];if(frames.size()>=1024)throw Error("Maximum call depth exceeded");
+        size_t target=(size_t)i.arg;const auto& callee=functions[target];if(frames.size()>=kMaxCallDepth)throw Error("Maximum call depth exceeded");
+        if(callee.localCount>kMaxActiveFrameLocalSlots-activeLocalSlots)throw Error("Maximum active frame local-slot budget exceeded");
         size_t count=(size_t)callee.parameterCount+(callee.ownerClassId>=0?1:0);std::vector<Value> args(count);for(size_t k=count;k>0;--k)args[k-1]=pop();
         if(callee.ownerClassId>=0){auto obj=std::get_if<ObjectPtr>(&args[0]);if(!obj||!*obj||!isInstanceOf((*obj)->classId,(size_t)callee.ownerClassId,classes))throw Error("Instance method called with incompatible receiver object");}
-        Frame next;next.function=target;next.locals.resize(callee.localCount);next.stackBase=stack.size();for(size_t k=0;k<args.size();++k)next.locals[k]=std::move(args[k]);frames.push_back(std::move(next));break;
+        Frame next;next.function=target;next.locals.resize(callee.localCount);next.stackBase=stack.size();for(size_t k=0;k<args.size();++k)next.locals[k]=std::move(args[k]);activeLocalSlots+=callee.localCount;frames.push_back(std::move(next));break;
       }
-      case Op::Ret:{bool returns=fn.returnType!=Type::Void;Value result;if(returns)result=pop();size_t base=frame.stackBase;frames.pop_back();if(frames.empty())return;if(stack.size()<base)throw Error("Call frame stack underflow");stack.resize(base);if(returns)stack.push_back(std::move(result));break;}
+      case Op::Ret:{bool returns=fn.returnType!=Type::Void;Value result;if(returns)result=pop();size_t base=frame.stackBase;size_t frameLocalSlots=frame.locals.size();if(frameLocalSlots>activeLocalSlots)throw Error("Call frame local-slot accounting underflow");frames.pop_back();activeLocalSlots-=frameLocalSlots;if(frames.empty())return;if(stack.size()<base)throw Error("Call frame stack underflow");stack.resize(base);if(returns)stack.push_back(std::move(result));break;}
       case Op::Jump:frame.pc=(size_t)i.arg;break;
       case Op::JumpFalse:{bool cond=boolean(pop());if(!cond)frame.pc=(size_t)i.arg;break;}
       case Op::Halt:return;
